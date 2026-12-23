@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Kettenstahl</title>
+<meta name="claude:search" content="Kettenstahl ist ein taktisches 3D-Panzerspiel im Browser. Man fährt einen von drei erfundenen Panzern in 5-gegen-5-Gefechten gegen KI, nimmt eine Brücke ein und zielt auf schwache Panzerplatten. Mit Schießplatz-Tutorial, Abendlicht im Flusstal und orangen Akzenten. Auch gesucht als: Panzer-Shooter, Tank Game, Panzersimulation.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#17120e">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="icon" href="symbol.svg" type="image/svg+xml"><link rel="manifest" href="kettenstahl.webmanifest">
+<link rel="stylesheet" href="css/stil.css">
+</head>
+<body class="laden">
+<canvas id="welt" aria-label="Spielansicht"></canvas>
+
+<div id="hud" hidden>
+  <div id="visier"></div>
+  <canvas id="zeichen"></canvas>
+  <div id="stand">
+    <div class="team wir"><b id="ticketWir">150</b><span>Glutwacht</span><i><u id="balkenWir"></u></i></div>
+    <div id="mitte"><b id="uhr">8:00</b><div id="punkt"><svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="20"/><circle id="punktRing" cx="24" cy="24" r="20" pathLength="100"/><path d="M8 30V22c4-7 8-7 16-7s12 0 16 7v8M12 30v-5M20 30v-8M28 30v-8M36 30v-5M7 22h34"/></svg><span id="punktText">Brücke neutral</span></div></div>
+    <div class="team sie"><b id="ticketSie">150</b><span>Eiskontor</span><i><u id="balkenSie"></u></i></div>
+  </div>
+  <ol id="meldungen"></ol>
+  <div id="treffer" hidden><canvas id="trefferRahmen"></canvas><strong id="trefferText"></strong><span id="trefferInfo"></span></div>
+  <div id="hinweis" role="status"></div>
+  <div id="panzerstand">
+    <canvas id="schema" width="150" height="200"></canvas>
+    <div><strong id="pName"></strong><span id="pTempo">0 km/h</span><i class="leben"><u id="pLeben"></u></i><span id="pLebenText"></span><ul id="pTeile"></ul></div>
+  </div>
+  <div id="reparatur" hidden><span></span><i><u></u></i></div>
+  <canvas id="minikarte" width="360" height="360"></canvas>
+  <div id="aufgabe" hidden><b></b><p></p><small></small></div>
+  <span id="fps" hidden></span>
+  <div id="touch">
+    <div id="wischen"></div><div id="stickZone"><div id="stick"><div id="knauf"></div></div></div>
+    <button id="tFeuer" aria-label="Schuss"><svg viewBox="0 0 24 24"><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/></svg></button>
+    <button id="tZoom" aria-label="Zielfernrohr"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 6 6M10.5 7.5v6M7.5 10.5h6"/></svg></button>
+    <button id="tReparatur" aria-label="Reparieren"><svg viewBox="0 0 24 24"><path d="M20.5 6.5a5 5 0 0 1-6.6 5.9L6 20.3a2 2 0 0 1-2.8-2.8l7.9-7.9A5 5 0 0 1 17 3l-2.8 2.9.6 2.9 2.9.6z"/></svg></button>
+    <button id="tBremse" aria-label="Handbremse"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/><path d="M4 5a10.5 10.5 0 0 0 0 14M20 5a10.5 10.5 0 0 1 0 14M12 9v3.5M12 15v.2"/></svg></button>
+    <button id="tPause" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
+  </div>
+</div>
+
+<main id="menue" class="schirm" hidden>
+  <header><p>Fast-Shift_J Studios</p><h1>Kettenstahl</h1></header>
+  <section id="wahl"><div class="karten" data-karten="menue"></div></section>
+  <section id="start">
+    <div class="stufen" role="radiogroup" aria-label="Schwierigkeit"></div><p id="stufenText"></p>
+    <button class="gross" id="bGefecht">Gefecht starten</button>
+    <div class="reihe"><button id="bPlatz">Schießplatz</button><button data-auf="einstellungen">Einstellungen</button><button data-auf="hilfe">Steuerung</button></div>
+  </section>
+</main>
+
+<section id="wieder" class="schirm" hidden><div class="tafel"><h2 id="wiederTitel">Panzer zerstört</h2><p id="wiederText"></p><div class="karten" data-karten="wieder"></div><button class="gross" id="bEinsteigen">Einsteigen</button></div></section>
+
+<section id="pause" class="schirm" hidden><div class="tafel schmal"><h2>Pause</h2><button class="gross" id="bWeiter">Weiterspielen</button><button data-auf="einstellungen">Einstellungen</button><button data-auf="hilfe">Steuerung</button><button id="bNeu">Neu starten</button><button id="bAufgeben">Zum Hauptmenü</button></div></section>
+
+<section id="einstellungen" class="schirm ueber" hidden><div class="tafel schmal"><h2>Einstellungen</h2>
+  <fieldset><legend>Grafik</legend><div class="stufen" id="grafikWahl"></div><p id="grafikText"></p></fieldset>
+  <label>Lautstärke<input id="eLaut" type="range" min="0" max="1" step="0.05"></label>
+  <label>Empfindlichkeit beim Zielen<input id="eMaus" type="range" min="0.3" max="2.5" step="0.1"></label>
+  <label class="haken"><input id="eInvers" type="checkbox"><span>Hoch und runter vertauschen</span></label>
+  <label class="haken"><input id="eAusgleich" type="checkbox"><span>Zielhilfe: Rohr gleicht den Granatenfall aus</span></label>
+  <label class="haken"><input id="eDyn" type="checkbox"><span>Auflösung automatisch an das Tempo anpassen</span></label>
+  <label class="haken"><input id="eFps" type="checkbox"><span>Bilder pro Sekunde anzeigen</span></label>
+  <button class="gross" data-zu>Fertig</button></div></section>
+
+<section id="hilfe" class="schirm ueber" hidden><div class="tafel"><h2>Steuerung</h2>
+  <div class="spalten"><dl><div><dt>W A S D</dt><dd>Fahren, im Stand auf der Stelle drehen</dd></div><div><dt>Maus</dt><dd>Zielen, der Turm dreht nach</dd></div><div><dt>Linksklick</dt><dd>Schießen</dd></div><div><dt>Rechtsklick</dt><dd>Zielfernrohr, Mausrad ändert den Zoom</dd></div><div><dt>R</dt><dd>Reparieren, dabei stehen bleiben</dd></div><div><dt>Leertaste</dt><dd>Handbremse</dd></div><div><dt>Esc</dt><dd>Pause</dd></div></dl>
+  <ul class="fibel"><li class="gruen"><b>Grün</b> Schuss geht wahrscheinlich durch.</li><li class="gelb"><b>Gelb</b> Kann durchgehen oder abprallen.</li><li class="rot"><b>Rot</b> Platte zu dick oder Winkel zu flach.</li><li><b>Kreis</b> Dorthin zeigt die Kanone gerade. Seine Größe ist die Streuung.</li><li><b>Marken</b> Lege im Zielfernrohr die Marke der gemessenen Entfernung auf das Ziel.</li><li><b>Handy</b> Links Joystick zum Fahren, rechts wischen zum Zielen. Vom Schussknopf aus kannst du weiterzielen. Finger und Maus erkennt das Spiel selbst.</li></ul></div>
+  <button class="gross" data-zu>Verstanden</button></div></section>
+
+<section id="ende" class="schirm" hidden><div class="tafel breit"><h2 id="endeTitel"></h2><p id="endeText"></p><div id="endeZahlen"></div><div class="scroll"><table><thead><tr><th>Panzerfahrer</th><th>Abschüsse</th><th>Verluste</th><th>Treffer</th><th>Schaden</th><th>Einnahme</th></tr></thead><tbody id="endeTabelle"></tbody></table></div><div class="reihe"><button class="gross" id="bNochmal">Neue Runde</button><button id="bMenue">Hauptmenü</button></div></div></section>
+
+<div id="ladebild"><p>Fast-Shift_J Studios</p><h1>Kettenstahl</h1><i><u id="ladeBalken"></u></i><span id="ladeText">Spiel wird geladen</span></div>
+<noscript>Kettenstahl braucht JavaScript.</noscript>
+<script>
+  // Module laufen nur über http(s), nicht per Doppelklick auf die Datei
+  if (location.protocol === 'file:') document.getElementById('ladeText').textContent = 'Bitte über einen kleinen Webserver öffnen, siehe README.md.';
+  addEventListener('error', function (e) { var t = document.getElementById('ladeText'); if (t && document.body.className.indexOf('laden') >= 0 && e.message) t.textContent = 'Fehler beim Laden: ' + e.message; });
+</script>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,11 @@
+{
+  "name": "Kettenstahl",
+  "short_name": "Kettenstahl",
+  "lang": "de",
+  "start_url": ".",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#17120e",
+  "theme_color": "#17120e",
+  "icons": [{ "src": "symbol.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}
