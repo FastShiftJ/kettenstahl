@@ -125,9 +125,15 @@ td{border-top:1px solid var(--linie)}tr.kopf td{font:700 20px/1.2 var(--titel);b
 .leise{color:var(--matt)}
 input[type=text]{font:600 19px/1.2 var(--text);color:var(--hell);background:rgba(0,0,0,.35);border:1px solid var(--linie);border-radius:4px;min-height:46px;padding:10px 12px;width:100%;-webkit-user-select:text;user-select:text}
 input[type=text]::placeholder{color:rgba(195,178,157,.6)}#eCode{text-transform:uppercase;letter-spacing:.18em}
-#beitritt{display:grid;gap:6px;margin:0}#eLink{font-size:16px;font-weight:500}#raumCode{font-size:15px}
+#beitritt{display:grid;gap:6px;margin:0}#eLink{font-size:16px;font-weight:500}#raumCodeFeld{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:0;padding:8px 16px;border:1px solid var(--linie);border-radius:4px;background:rgba(0,0,0,.35)}#raumCodeFeld span{color:var(--matt)}#raumCode{font:700 52px/1.1 var(--text);letter-spacing:.14em;margin-right:-.14em;color:#ff7a1a;-webkit-user-select:text;user-select:text}
 #mehrStatus{padding:10px 12px;border-radius:4px;background:rgba(246,236,223,.09)}#mehrStatus.fehler{background:rgba(255,84,64,.16);color:#ffc0b6}
 #raumSpieler{display:grid;grid-template-columns:1fr 1fr;gap:6px}#raumSpieler li{padding:7px 11px;border:1px solid var(--linie);border-radius:4px;font-weight:600}#raumSpieler li.frei{color:var(--matt);font-weight:400}
 #endeWarten{align-self:center}
+/* Handy im Querformat: zwei Spalten, damit „Gefecht starten“ ohne Scrollen sichtbar ist */
+@media (max-height:600px) and (min-width:700px){
+  #raum .tafel{display:grid;grid-template-columns:1fr 1fr;gap:10px 18px;width:min(780px,100%);max-width:none;align-items:center;padding:14px 18px}
+  #raum .tafel>*{margin:0}#raum h2{grid-area:1/1}#raumCodeFeld{grid-area:2/1}#raum label{grid-area:3/1}#raum .reihe{grid-area:4/1}
+  #raumSpieler{grid-area:1/2/3/2}#raumStufen{grid-area:3/2;align-self:end}#bLos{grid-area:4/2}#bRaumZu{grid-area:5/1/5/3}
+}
 /* Verstecktes darf keine Klicks abfangen */
 .overlay.hidden,.overlay.hidden *,.schirm[hidden],.schirm[hidden] *{pointer-events:none!important}

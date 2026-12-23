@@ -4,7 +4,7 @@ import { chromium } from 'playwright';
 export const PORT = +(process.env.PORT || 8799), BASIS = `http://localhost:${PORT}`;
 export const warte = (ms) => new Promise((r) => setTimeout(r, ms));
 export async function workerStarten() {
-  const p = spawn('npx', ['wrangler', 'dev', '--local', '--port', PORT, '--inspector-port', '0'], { stdio: ['ignore', 'pipe', 'pipe'], detached: true, env: { ...process.env, WRANGLER_SEND_METRICS: 'false', CI: '1' } }); let log = ''; p.stdout.on('data', (d) => (log += d)); p.stderr.on('data', (d) => (log += d));
+  const p = spawn('npx', ['wrangler', 'dev', '--local', '--port', PORT, '--inspector-port', '0', '--persist-to', `.wrangler/test-${PORT}`], { stdio: ['ignore', 'pipe', 'pipe'], detached: true, env: { ...process.env, WRANGLER_SEND_METRICS: 'false', CI: '1' } }); let log = ''; p.stdout.on('data', (d) => (log += d)); p.stderr.on('data', (d) => (log += d));
   for (let i = 0; i < 120; i++) { try { if ((await (await fetch(`${BASIS}/api/room/PING`)).text()) === 'Not found') return { log: () => log, zu: () => { try { process.kill(-p.pid); } catch { /* schon weg */ } } }; } catch { /* startet noch */ } await warte(250); }
   try { process.kill(-p.pid); } catch { /* egal */ } throw new Error('wrangler dev startet nicht:\n' + log);
 }

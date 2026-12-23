@@ -146,7 +146,7 @@ async function raumErstellen(wunsch = null) {
   const lauf = ++netzLauf; if (!raumOffen) mehrZeigen('Raum wird erstellt …'); $('bErstellen').disabled = $('bBeitreten').disabled = true;
   let raum; try { raum = await Gastgeber.oeffnen(wunsch); } catch (e) { if (lauf === netzLauf) { raumOffen = false; if (zustand !== 'menue') menue(); mehrZeigen(e.message, true); } return; }
   if (lauf !== netzLauf) { raum.destroy(); return; }
-  raumOffen = true; $('eLink').value = einladungsLink(raum.code); $('raumCode').textContent = `Raumcode: ${raum.code}`;
+  raumOffen = true; $('eLink').value = einladungsLink(raum.code); $('raumCode').textContent = raum.code;
   netz = new AlsGastgeber(raum, { ...haken(), starten: (o) => {
     gefechtBauen(o); if (!o.wartet) { losspielen(); anzeige.hinweis('Nehmt die Brücke ein', '', 3.2); return spiel; }
     zustand = 'warten'; steuerung.schalten(false); steuerung.loesen(); kam.zuruecksetzen(spiel.spieler.fahrzeug.kurs); anzeige.hud(false); anzeige.kartenbild(karte); anzeige.zeigen('raum'); return spiel;

@@ -11,7 +11,7 @@ Das Spiel läuft direkt im Browser, ohne Installation. Der Einzelspieler geht au
 Bis zu 4 Spieler fahren gemeinsam für die Glutwacht. Freie Plätze übernimmt die KI, auch wenn jemand mitten im Gefecht geht.
 
 1. Im Menü „Mehrspieler“ und „Raum erstellen“ wählen.
-2. Den Link verschicken. Wer ihn öffnet, ist verbunden und kann sich schon umsehen.
+2. Den Raumcode ansagen (Mitspieler geben ihn unter „Mehrspieler“ ein) oder den Link verschicken. Wer beitritt, kann sich schon umsehen.
 3. „Gefecht starten“ drücken.
 
 Der Gastgeber rechnet KI, Schaden, Punkt und Tickets. Verlässt er das Spiel oder wechselt er im Gefecht den Tab, endet der Raum für alle. Nur auf dem Einladungsschirm darf er den Tab wechseln, damit er den Link verschicken kann. Im Mehrspieler wird nichts gespeichert.
