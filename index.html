@@ -48,13 +48,31 @@
   <section id="start">
     <div class="stufen" role="radiogroup" aria-label="Schwierigkeit"></div><p id="stufenText"></p>
     <button class="gross" id="bGefecht">Gefecht starten</button>
+    <button id="bMehr">Mehrspieler</button>
     <div class="reihe"><button id="bPlatz">Schießplatz</button><button data-auf="einstellungen">Einstellungen</button><button data-auf="hilfe">Steuerung</button></div>
   </section>
 </main>
 
+<section id="mehr" class="schirm mitte" hidden><div class="tafel schmal"><h2>Mehrspieler</h2>
+  <p class="leise">Bis zu 4 Spieler fahren gemeinsam für die Glutwacht. Freie Plätze übernimmt die KI.</p>
+  <p id="mehrStatus" role="status" hidden></p>
+  <button class="gross" id="bErstellen">Raum erstellen</button>
+  <form id="beitritt"><label for="eCode">Raumcode</label><div class="reihe"><input id="eCode" type="text" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="AB12"><button id="bBeitreten">Beitreten</button></div></form>
+  <button id="bMehrZu">Zurück</button></div></section>
+
+<section id="raum" class="schirm mitte" hidden><div class="tafel schmal"><h2>Dein Raum</h2>
+  <label for="eLink">Schick diesen Link an deine Mitspieler<input id="eLink" type="text" readonly></label>
+  <div class="reihe"><button id="bTeilen">Link teilen</button><button id="bKopieren">Link kopieren</button></div>
+  <p class="leise" id="raumCode"></p>
+  <ul id="raumSpieler"></ul>
+  <div class="stufen" id="raumStufen" role="radiogroup" aria-label="Schwierigkeit"></div>
+  <button class="gross" id="bLos">Gefecht starten</button><button id="bRaumZu">Raum schließen</button></div></section>
+
+<section id="bereit" class="schirm mitte" hidden><div class="tafel schmal"><h2>Verbunden</h2><p id="bereitText"></p><button class="gross" id="bMitspielen">Mitspielen</button></div></section>
+
 <section id="wieder" class="schirm" hidden><div class="tafel"><h2 id="wiederTitel">Panzer zerstört</h2><p id="wiederText"></p><div class="karten" data-karten="wieder"></div><button class="gross" id="bEinsteigen">Einsteigen</button></div></section>
 
-<section id="pause" class="schirm" hidden><div class="tafel schmal"><h2>Pause</h2><button class="gross" id="bWeiter">Weiterspielen</button><button data-auf="einstellungen">Einstellungen</button><button data-auf="hilfe">Steuerung</button><button id="bNeu">Neu starten</button><button id="bAufgeben">Zum Hauptmenü</button></div></section>
+<section id="pause" class="schirm" hidden><div class="tafel schmal"><h2>Pause</h2><p id="pauseRaum" class="leise" hidden></p><button class="gross" id="bWeiter">Weiterspielen</button><button data-auf="einstellungen">Einstellungen</button><button data-auf="hilfe">Steuerung</button><button id="bNeu">Neu starten</button><button id="bAufgeben">Zum Hauptmenü</button></div></section>
 
 <section id="einstellungen" class="schirm ueber" hidden><div class="tafel schmal"><h2>Einstellungen</h2>
   <fieldset><legend>Grafik</legend><div class="stufen" id="grafikWahl"></div><p id="grafikText"></p></fieldset>
@@ -68,10 +86,10 @@
 
 <section id="hilfe" class="schirm ueber" hidden><div class="tafel"><h2>Steuerung</h2>
   <div class="spalten"><dl><div><dt>W A S D</dt><dd>Fahren, im Stand auf der Stelle drehen</dd></div><div><dt>Maus</dt><dd>Zielen, der Turm dreht nach</dd></div><div><dt>Linksklick</dt><dd>Schießen</dd></div><div><dt>Rechtsklick</dt><dd>Zielfernrohr, Mausrad ändert den Zoom</dd></div><div><dt>R</dt><dd>Reparieren, dabei stehen bleiben</dd></div><div><dt>Leertaste</dt><dd>Handbremse</dd></div><div><dt>Esc</dt><dd>Pause</dd></div></dl>
-  <ul class="fibel"><li class="gruen"><b>Grün</b> Schuss geht wahrscheinlich durch.</li><li class="gelb"><b>Gelb</b> Kann durchgehen oder abprallen.</li><li class="rot"><b>Rot</b> Platte zu dick oder Winkel zu flach.</li><li><b>Kreis</b> Dorthin zeigt die Kanone gerade. Seine Größe ist die Streuung.</li><li><b>Marken</b> Lege im Zielfernrohr die Marke der gemessenen Entfernung auf das Ziel.</li><li><b>Handy</b> Links Joystick zum Fahren, rechts wischen zum Zielen. Vom Schussknopf aus kannst du weiterzielen. Finger und Maus erkennt das Spiel selbst.</li></ul></div>
+  <ul class="fibel"><li class="gruen"><b>Grün</b> Schuss geht wahrscheinlich durch.</li><li class="gelb"><b>Gelb</b> Kann durchgehen oder abprallen.</li><li class="rot"><b>Rot</b> Platte zu dick oder Winkel zu flach.</li><li><b>Kreis</b> Dorthin zeigt die Kanone gerade. Seine Größe ist die Streuung.</li><li><b>Marken</b> Lege im Zielfernrohr die Marke der gemessenen Entfernung auf das Ziel.</li><li><b>Handy</b> Links Joystick zum Fahren, rechts wischen zum Zielen. Vom Schussknopf aus kannst du weiterzielen. Mit Tastatur am Tablet gehen beide zugleich: WASD fahren, wischen zielen, F schießen, Umschalt für das Zielfernrohr.</li></ul></div>
   <button class="gross" data-zu>Verstanden</button></div></section>
 
-<section id="ende" class="schirm" hidden><div class="tafel breit"><h2 id="endeTitel"></h2><p id="endeText"></p><div id="endeZahlen"></div><div class="scroll"><table><thead><tr><th>Panzerfahrer</th><th>Abschüsse</th><th>Verluste</th><th>Treffer</th><th>Schaden</th><th>Einnahme</th></tr></thead><tbody id="endeTabelle"></tbody></table></div><div class="reihe"><button class="gross" id="bNochmal">Neue Runde</button><button id="bMenue">Hauptmenü</button></div></div></section>
+<section id="ende" class="schirm" hidden><div class="tafel breit"><h2 id="endeTitel"></h2><p id="endeText"></p><div id="endeZahlen"></div><div class="scroll"><table><thead><tr><th>Panzerfahrer</th><th>Abschüsse</th><th>Verluste</th><th>Treffer</th><th>Schaden</th><th>Einnahme</th></tr></thead><tbody id="endeTabelle"></tbody></table></div><div class="reihe"><p id="endeWarten" class="leise" hidden>Der Gastgeber startet die nächste Runde.</p><button class="gross" id="bNochmal">Neue Runde</button><button id="bMenue">Hauptmenü</button></div></div></section>
 
 <div id="ladebild"><p>Fast-Shift_J Studios</p><h1>Kettenstahl</h1><i><u id="ladeBalken"></u></i><span id="ladeText">Spiel wird geladen</span></div>
 <noscript>Kettenstahl braucht JavaScript.</noscript>

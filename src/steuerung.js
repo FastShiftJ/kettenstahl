@@ -1,12 +1,16 @@
 // Tastatur, Maus und Touch. Ergebnis ist immer dieselbe Eingabe: gas, lenkung, blick, Aktionen.
 import { klemme } from './hilfen.js';
 
+/** Tippt jemand gerade in ein Eingabefeld? Dann lösen Tasten nichts im Spiel aus. */
+const imFeld = (e) => !!e.target.closest?.('input:not([type=checkbox]):not([type=range]),select,textarea,[contenteditable]');
+
 export class Steuerung {
   constructor(leinwand, einst) {
     this.el = leinwand; this.einst = einst; this.tasten = new Set(); this.dx = 0; this.dy = 0; this.schuss = false; this.halten = false; this.aktiv = false; this.maus = { x: 0.5, y: 0.5 };
-    this.touch = matchMedia('(pointer: coarse)').matches; this.stick = { x: 0, y: 0 }; this.ruf = {}; this.gesperrt = false; this.handbremse = false;
+    // Tablets und Handys behalten ihre Touch-Knöpfe immer, auch mit angeschlossener Tastatur oder Maus. iPads geben sich als Mac aus.
+    this.tablet = matchMedia('(pointer: coarse)').matches || (navigator.maxTouchPoints > 1 && /Mac|iPad|iPhone/.test(navigator.platform)); this.touch = this.tablet; this.stick = { x: 0, y: 0 }; this.ruf = {}; this.gesperrt = false; this.handbremse = false;
     addEventListener('keydown', (e) => {
-      if (e.target.closest?.('input,select')) return;
+      if (imFeld(e)) return;
       if (this.aktiv && ['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.code)) e.preventDefault();
       if (e.repeat) return; this.tasten.add(e.code);
       if (e.code === 'Escape' || e.code === 'KeyP') this.ruf.pause?.();
@@ -26,11 +30,11 @@ export class Steuerung {
     addEventListener('wheel', (e) => { if (this.aktiv) this.ruf.rad?.(Math.sign(e.deltaY)); }, { passive: true });
     document.addEventListener('pointerlockchange', () => { const an = document.pointerLockElement === leinwand; if (this.gesperrt && !an && this.aktiv) this.ruf.pause?.(true); this.gesperrt = an; });
     // Geräte mit beidem: Die zuletzt benutzte Eingabe bestimmt, ob Touch-Knöpfe zu sehen sind
-    const modus = (touch) => { if (this.touch === touch) return; this.touch = touch; if (touch) this.loesen(); this.maus.drin = false; this.halten = false; this.stick.x = this.stick.y = 0; this.ruf.touchModus?.(touch); };
+    const modus = (touch) => { if (this.touch === touch || (!touch && this.tablet)) return; this.touch = touch; if (touch) this.loesen(); this.maus.drin = false; this.halten = false; this.stick.x = this.stick.y = 0; this.ruf.touchModus?.(touch); };
     addEventListener('touchstart', () => modus(true), { passive: true, capture: true });
     addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' && Math.abs(e.movementX) + Math.abs(e.movementY) > 2) modus(false); }, true);
     addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse') modus(false); }, true);
-    addEventListener('keydown', (e) => { if (['KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(e.code) && this.aktiv) modus(false); }, true);
+    // Tasten schalten bewusst nichts um: Mit Tastatur am iPad fährt man mit WASD und dreht gleichzeitig mit dem Finger die Sicht
     this.#touchBauen();
   }
   /** Mauszeiger einfangen. Wo das nicht erlaubt ist, wird ohne gespielt: Zeiger am Bildrand dreht weiter. */
@@ -49,7 +53,8 @@ export class Steuerung {
     zone.addEventListener('pointermove', bewege); zone.addEventListener('pointerup', los); zone.addEventListener('pointercancel', los);
     const wStart = (e) => { if (wid !== null) return; wid = e.pointerId; e.currentTarget.setPointerCapture(wid); wx = e.clientX; wy = e.clientY; }, wZug = (e) => { if (e.pointerId !== wid) return; this.dx += (e.clientX - wx) * 2.3; this.dy += (e.clientY - wy) * 2.3; wx = e.clientX; wy = e.clientY; }, wEnde = (e) => { if (e.pointerId === wid) wid = null; };
     // Auch vom Feuerknopf aus kann weitergezielt werden
-    for (const el of [wisch, document.getElementById('tFeuer')]) { el.addEventListener('pointerdown', wStart); el.addEventListener('pointermove', wZug); el.addEventListener('pointerup', wEnde); el.addEventListener('pointercancel', wEnde); }
+    // Die Spielfläche selbst nimmt Finger ebenfalls an, damit schon die erste Berührung nach der Maus zählt
+    for (const el of [wisch, document.getElementById('tFeuer'), this.el]) { el.addEventListener('pointerdown', el === this.el ? (e) => { if (this.aktiv && e.pointerType === 'touch') wStart(e); } : wStart); el.addEventListener('pointermove', wZug); el.addEventListener('pointerup', wEnde); el.addEventListener('pointercancel', wEnde); }
     const knopf = (id, tun, ende) => { const k = document.getElementById(id); k.addEventListener('pointerdown', (e) => { e.preventDefault(); this.ruf.wach?.(); tun(); }); if (ende) for (const n of ['pointerup', 'pointercancel']) k.addEventListener(n, ende); };
     knopf('tFeuer', () => { this.schuss = this.halten = true; }, () => (this.halten = false)); knopf('tZoom', () => this.ruf.zoom?.()); knopf('tReparatur', () => this.ruf.reparieren?.()); knopf('tBremse', () => (this.handbremse = true), () => (this.handbremse = false)); knopf('tPause', () => this.ruf.pause?.());
   }

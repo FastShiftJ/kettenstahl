@@ -1,6 +1,6 @@
 // Fahrphysik auf Ketten: Masse, Motorleistung, Drehen auf der Stelle, Hangneigung, Federung.
 import * as THREE from '../../lib/three.module.min.js';
-import { klemme, naehere, misch } from '../hilfen.js';
+import { klemme, naehere, misch, winkel } from '../hilfen.js';
 import { trennung, GRENZE } from '../karte.js';
 import { SCHWERKRAFT as G } from '../daten.js';
 
@@ -89,7 +89,18 @@ export class Kettenantrieb {
     f.pos.x += this.vx * dt * flach; f.pos.z += this.vz * dt * flach;
     this.#anstossen(f, xAlt, zAlt);
     const s2 = Math.sin(f.kurs), c2 = Math.cos(f.kurs);
-    v = this.vx * s2 + this.vz * c2; f.tempo = v; f.geschw.set(this.vx, this.vy, this.vz);
+    this.#fahrwerk(f, dt, this.vx * s2 + this.vz * c2, vAlt, kannFahren, lenk);
+  }
+  /** Ferngelenkt (Mehrspieler): Lage und Tempo kommen aus dem Netz, nur Aufliegen und Federung werden hier gerechnet. */
+  ziehen(f, dt, x, z, kurs, v) {
+    const w = f.typ.wanne, vAlt = f.tempo; f.grundriss ||= { x, z, hx: w.xO, hz: (w.zB - w.zH) / 2, cos: 1, sin: 0 };
+    this.dreh = misch(this.dreh, klemme(winkel(kurs - f.kurs) / Math.max(dt, 1e-3), -2, 2), 1 - Math.exp(-dt * 12));
+    f.pos.x = x; f.pos.z = z; f.kurs = kurs; this.vx = v * Math.sin(kurs); this.vz = v * Math.cos(kurs); this.gas = klemme(v / f.typ.tempo, -1, 1);
+    this.#fahrwerk(f, dt, v, vAlt, !f.defekt('motor') && !f.defekt('kette'), klemme(-this.dreh / (f.typ.wende * Math.PI / 180), -1, 1));
+  }
+  /** Höhe, Hangneigung, Federung und Kettenlauf aus der neuen Position. */
+  #fahrwerk(f, dt, v, vAlt, kannFahren, lenk) {
+    const t = f.typ; f.tempo = v; f.geschw.set(this.vx, this.vy, this.vz);
 
     // Höhe: aufliegen, über Kuppen abheben, wieder landen
     const a = this.#auflage(f, f.pos.x, f.pos.z), folge = 1 - Math.exp(-dt * 13);
@@ -147,8 +158,8 @@ export class Kettenantrieb {
         B.x = o.pos.x; B.z = o.pos.z; B.cos = Math.cos(o.kurs); B.sin = Math.sin(o.kurs);
         const m = trennung(A, B); if (!m) continue;
         // Schwere Panzer schieben leichte weg
-        const mf = f.typ.masse, mo = o.typ.masse * (o.lebt ? 1 : 1.6), an = runde < 2 ? mo / (mf + mo) : 1, vn = this.vx * m.x + this.vz * m.z;
-        if (vn < 0) { o.antrieb.vx += m.x * vn * (mf / (mf + mo)); o.antrieb.vz += m.z * vn * (mf / (mf + mo)); }
+        const mf = f.typ.masse, mo = o.typ.masse * (o.lebt ? 1 : 1.6), an = o.fern ? 1 : runde < 2 ? mo / (mf + mo) : 1, /* ferngelenkte weichen nicht, sie gehören einem anderen Rechner */ vn = this.vx * m.x + this.vz * m.z;
+        if (vn < 0 && !o.fern) { o.antrieb.vx += m.x * vn * (mf / (mf + mo)); o.antrieb.vz += m.z * vn * (mf / (mf + mo)); }
         weg(m.x, m.z, m.tiefe + 0.002, an); if (an < 1) { o.pos.x -= m.x * m.tiefe * (1 - an); o.pos.z -= m.z * m.tiefe * (1 - an); B.x = o.pos.x; B.z = o.pos.z; for (let i = 0; i < 4 && o.antrieb.#feste(o, B, r, (nx, nz, tiefe) => { o.pos.x += nx * tiefe; o.pos.z += nz * tiefe; B.x = o.pos.x; B.z = o.pos.z; }); i++); }
         kontakt = true;
       }
@@ -180,7 +191,7 @@ export class Kettenantrieb {
       const dx = d.x - f.pos.x, dz = d.z - f.pos.z, lx = dx * A.cos - dz * A.sin, lz = dx * A.sin + dz * A.cos;
       if (Math.abs(lx) > w.xO + d.r * 0.5 || lz > w.zB + d.r * 0.5 || lz < w.zH - d.r * 0.5) continue;
       const vor = v > 0.4 ? [this.vx, this.vz] : [dx, dz];
-      karte.natur.umwerfen(d, vor[0], vor[1]);
+      karte.natur.umwerfen(d, vor[0], vor[1]); f.spiel.netz?.baum(d);
       const verlust = klemme((d.wucht * 5.5) / f.typ.masse, 0, 0.45); this.vx *= 1 - verlust; this.vz *= 1 - verlust; this.nickV -= verlust * 0.5;
       f.spiel.umgefahren?.(f, d);
     }

@@ -19,7 +19,7 @@ button.gross{background:var(--akz);border-color:var(--akz);color:#1f0f03;font:70
 button.gross:hover:not(:disabled){background:#ff9040;border-color:#ff9040}
 
 .schirm{position:fixed;inset:0;overflow:auto;z-index:20;display:grid;padding:max(18px,env(safe-area-inset-top)) max(20px,env(safe-area-inset-right)) max(18px,env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left))}
-#wieder,#pause,#ende,.ueber{background:rgba(16,11,8,.58);place-items:center}
+#wieder,#pause,#ende,.mitte,.ueber{background:rgba(16,11,8,.58);place-items:center}
 .ueber{z-index:30;background:rgba(16,11,8,.8)}
 .tafel{background:var(--dicht);border:1px solid var(--linie);border-radius:6px;padding:26px 28px;width:min(900px,100%);display:grid;gap:16px}
 .tafel.schmal{width:min(460px,100%)}.tafel.breit{width:min(940px,100%)}
@@ -120,3 +120,14 @@ td{border-top:1px solid var(--linie)}tr.kopf td{font:700 20px/1.2 var(--titel);b
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 
 @media(max-width:560px){#ende th,#ende td{padding:3px 5px;font-size:14.5px}#ende th:last-child,#ende tr:not(.kopf) td:last-child{display:none}}
+
+/* Mehrspieler */
+.leise{color:var(--matt)}
+input[type=text]{font:600 19px/1.2 var(--text);color:var(--hell);background:rgba(0,0,0,.35);border:1px solid var(--linie);border-radius:4px;min-height:46px;padding:10px 12px;width:100%;-webkit-user-select:text;user-select:text}
+input[type=text]::placeholder{color:rgba(195,178,157,.6)}#eCode{text-transform:uppercase;letter-spacing:.18em}
+#beitritt{display:grid;gap:6px;margin:0}#eLink{font-size:16px;font-weight:500}#raumCode{font-size:15px}
+#mehrStatus{padding:10px 12px;border-radius:4px;background:rgba(246,236,223,.09)}#mehrStatus.fehler{background:rgba(255,84,64,.16);color:#ffc0b6}
+#raumSpieler{display:grid;grid-template-columns:1fr 1fr;gap:6px}#raumSpieler li{padding:7px 11px;border:1px solid var(--linie);border-radius:4px;font-weight:600}#raumSpieler li.frei{color:var(--matt);font-weight:400}
+#endeWarten{align-self:center}
+/* Verstecktes darf keine Klicks abfangen */
+.overlay.hidden,.overlay.hidden *,.schirm[hidden],.schirm[hidden] *{pointer-events:none!important}

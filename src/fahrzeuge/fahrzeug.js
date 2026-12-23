@@ -17,6 +17,7 @@ export class Fahrzeug {
     this.tempo = 0; this.geschw = new THREE.Vector3();
     this.leben = typ.leben; this.lebt = true; this.module = {};
     this.schutz = 0; this.reparatur = null; this.koerper = null;
+    this.fern = null;   // gesetzt, wenn ein anderer Rechner dieses Fahrzeug lenkt (siehe netz/fern.js)
     this.fahrer = null; // Mensch oder KI, bekommt Statistik gutgeschrieben
     /** Einheitliche Eingabe: Spieler, KI und Tutorial füllen dieselben Felder. */
     this.eingabe = { gas: 0, lenkung: 0, handbremse: false, feuern: false, reparieren: false, ziel: new THREE.Vector3(0, 0, 1e3) };
@@ -32,6 +33,7 @@ export class Fahrzeug {
   schritt(dt) {
     if (!this.lebt) { this.antrieb.schritt(this, dt); this.lageRechnen(); return; }
     this.schutz = Math.max(0, this.schutz - dt);
+    if (this.fern) { this.fern.schritt(this, dt); this.lageRechnen(); return; }
     this.antrieb.schritt(this, dt);
     this.lageRechnen();
     this.waffenSchritt(dt);

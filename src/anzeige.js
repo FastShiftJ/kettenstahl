@@ -16,7 +16,7 @@ export class Anzeige {
   #setze(id, v) { if (this.alt[id] !== v) { this.alt[id] = v; $(id).textContent = v; } }
   groesse(b, h) { const d = Math.min(2, devicePixelRatio || 1); this.z.width = b * d; this.z.height = h * d; this.d = d; this.b = b; this.h = h; }
   hud(an) { $('hud').hidden = !an; }
-  zeigen(name) { for (const s of ['menue', 'wieder', 'pause', 'ende']) $(s).hidden = s !== name; if (!name) for (const s of ['einstellungen', 'hilfe']) $(s).hidden = true; }
+  zeigen(name) { for (const s of ['menue', 'wieder', 'pause', 'ende', 'mehr', 'raum', 'bereit']) $(s).hidden = s !== name; if (!name) for (const s of ['einstellungen', 'hilfe']) $(s).hidden = true; }
   laden(text, p) { $('ladeText').textContent = text; $('ladeBalken').style.width = p * 100 + '%'; }
   geladen() { document.body.classList.remove('laden'); $('ladebild').classList.add('fertig'); setTimeout(() => ($('ladebild').hidden = true), 600); }
 

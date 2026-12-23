@@ -13,6 +13,8 @@ import { Tutorial } from './tutorial.js';
 import { Panzer } from './fahrzeuge/panzer.js';
 import { PanzerModell } from './fahrzeuge/modell.js';
 import { klemme } from './hilfen.js';
+import { Gastgeber, Gast, codeGueltig, codeSaeubern, HOECHSTENS } from './netz/raum.js';
+import { AlsGastgeber, AlsGast } from './netz/mehrspieler.js';
 
 const $ = (id) => document.getElementById(id), atmen = () => new Promise((r) => setTimeout(r, 0)), mobil = matchMedia('(pointer: coarse)').matches;
 
@@ -20,10 +22,11 @@ const $ = (id) => document.getElementById(id), atmen = () => new Promise((r) => 
 const einst = { auto: true, grafik: mobil ? (Math.min(screen.width, screen.height) < 600 ? 'niedrig' : 'mittel') : 'hoch', laut: 0.8, maus: 1, invers: false, ausgleich: mobil, dyn: true, fps: false, stufe: 'mittel', panzer: 'mittel' };
 try { Object.assign(einst, JSON.parse(localStorage.getItem('kettenstahl') || '{}')); } catch { /* ohne Speicher weiter */ }
 if (!GRAFIK[einst.grafik]) einst.grafik = 'mittel'; if (!STUFEN[einst.stufe]) einst.stufe = 'mittel'; if (!PANZER[einst.panzer]) einst.panzer = 'mittel';
-const sichern = () => { try { localStorage.setItem('kettenstahl', JSON.stringify(einst)); } catch { /* egal */ } };
+const sichern = () => { if (netz) return; /* im Mehrspieler wird nichts gespeichert */ try { localStorage.setItem('kettenstahl', JSON.stringify(einst)); } catch { /* egal */ } };
 
 const anzeige = new Anzeige(), ton = new Ton(); ton.laut = einst.laut;
 let renderer, szene, himmel, effekte, steuerung, kam, talKarte, karte, spiel = null, tutorial = null, schau = null, zustand = 'laden', endeIn = 0, wieder = null, skala = 1, zeitlupe = 1, menuZeit = 0, zuletztPause = 0;
+let netz = null, netzLauf = 0, raumOffen = false; // Mehrspieler: Verbindung, laufende Nummer des Versuchs, Gastgeber zeigt den Einladungsschirm
 const menuKam = new THREE.PerspectiveCamera(40, 1, 0.3, 2600);
 
 async function starten() {
@@ -35,6 +38,7 @@ async function starten() {
   anzeige.laden('Panzer lackieren', 0.85); await atmen();
   const bilder = vorschaubilder(); anzeige.kartenBauen(bilder, panzerWaehlen); bedienung(); grafik(einst.grafik); addEventListener('resize', groesse); groesse();
   anzeige.laden('Licht setzen', 0.95); await atmen(); menue(); renderer.compile(szene, menuKam); schleife(performance.now()); anzeige.geladen();
+  const einladung = new URLSearchParams(location.search).get('room'); if (einladung !== null) raumBeitreten(einladung);
 }
 
 /** Kleine Bilder der drei Panzer für die Auswahlkarten. */
@@ -56,19 +60,22 @@ function grafik(id) {
 
 // ---------------------------------------------------------------- Menü
 function menue() {
-  spielEnde(); karteWechseln(talKarte); zustand = 'menue'; document.body.classList.remove('platz'); anzeige.hud(false); anzeige.zeigen('menue'); steuerung.schalten(false); steuerung.loesen(); schaupanzer(); anzeige.kartenWahl('menue', einst.panzer); stufenZeigen(); ton.stumm(false);
+  netzTrennen(); spielEnde(); karteWechseln(talKarte); zustand = 'menue'; document.body.classList.remove('platz'); anzeige.hud(false); anzeige.zeigen('menue'); steuerung.schalten(false); steuerung.loesen(); schaupanzer(); anzeige.kartenWahl('menue', einst.panzer); stufenZeigen(); ton.stumm(false);
 }
 function schaupanzer() {
   if (schau) { szene.remove(schau.modell.gruppe); schau.modell.entsorgen(); } const welt = { karte: talKarte, fahrzeuge: [], zeit: 0 };
   schau = new Panzer(welt, PANZER[einst.panzer], 0, ''); schau.aufstellen(-101, -3.5, 2.05); for (let i = 0; i < 20; i++) { schau.eingabe.ziel.set(-60, schau.pos.y + 9, -34); schau.schritt(0.016); } schau.turmWinkel = -0.35; schau.modell = new PanzerModell(schau.typ, 0); szene.add(schau.modell.gruppe); schau.modell.folgen(schau, true);
 }
-function stufenZeigen() { anzeige.segmente(document.querySelector('#start .stufen'), STUFEN, einst.stufe, (s) => { einst.stufe = s; ton.klick(); sichern(); stufenZeigen(); }); $('stufenText').textContent = STUFEN[einst.stufe].text; }
+function stufenZeigen() { for (const wo of [document.querySelector('#start .stufen'), $('raumStufen')]) anzeige.segmente(wo, STUFEN, einst.stufe, (s) => { einst.stufe = s; ton.klick(); sichern(); stufenZeigen(); }); $('stufenText').textContent = STUFEN[einst.stufe].text; }
 function panzerWaehlen(id, ort) { ton.wecken(); ton.klick(1.2); if (ort === 'menue') { einst.panzer = id; sichern(); anzeige.kartenWahl('menue', id); schaupanzer(); } else if (id !== spiel.spieler.fahrzeug.typ.id) { wieder = id; anzeige.kartenWahl('wieder', id, spiel.spieler.fahrzeug.typ.id); } }
 function karteWechseln(k) { if (k === karte) return; szene.remove(karte.gruppe); if (karte !== talKarte) karte.entsorgen(); karte = k; szene.add(k.gruppe); }
 
 function bedienung() {
   const klick = (id, tun) => ($(id).onclick = () => { ton.wecken(); ton.klick(); tun(); });
-  klick('bGefecht', () => { vollbild(); gefecht(); }); klick('bPlatz', () => { vollbild(); platz(); }); klick('bWeiter', () => weiter()); klick('bAufgeben', () => menue()); klick('bMenue', () => menue()); klick('bNochmal', () => gefecht()); klick('bNeu', () => (tutorial ? platz() : gefecht())); klick('bEinsteigen', () => einsteigen());
+  klick('bGefecht', () => { vollbild(); gefecht(); }); klick('bPlatz', () => { vollbild(); platz(); }); klick('bWeiter', () => weiter()); klick('bAufgeben', () => menue()); klick('bMenue', () => menue()); klick('bNochmal', () => (netz ? netz.runde(false) : gefecht())); klick('bNeu', () => (tutorial ? platz() : netz ? netz.runde(false) : gefecht())); klick('bEinsteigen', () => einsteigen());
+  klick('bMehr', () => mehrZeigen()); klick('bMehrZu', () => { netzLauf++; adresse(); anzeige.zeigen('menue'); }); klick('bErstellen', () => raumErstellen()); klick('bRaumZu', () => menue()); klick('bLos', () => { if (!netz) return; vollbild(); raumOffen = false; netz.runde(false); });
+  klick('bMitspielen', () => { vollbild(); losspielen(); }); klick('bKopieren', () => linkKopieren()); klick('bTeilen', () => linkTeilen()); $('eLink').onfocus = (e) => e.target.select();
+  $('beitritt').onsubmit = (e) => { e.preventDefault(); ton.wecken(); ton.klick(); raumBeitreten($('eCode').value); };
   for (const b of document.querySelectorAll('[data-auf]')) b.onclick = () => { ton.wecken(); ton.klick(); $(b.dataset.auf).hidden = false; }; for (const b of document.querySelectorAll('[data-zu]')) b.onclick = () => { ton.klick(); b.closest('.schirm').hidden = true; };
   const regler = (id, name, tun) => { const e = $(id), haken = e.type === 'checkbox'; if (haken) e.checked = einst[name]; else e.value = einst[name]; e.oninput = () => { einst[name] = haken ? e.checked : +e.value; sichern(); tun?.(); }; };
   regler('eLaut', 'laut', () => ton.lautstaerke(einst.laut)); regler('eMaus', 'maus'); regler('eInvers', 'invers'); regler('eAusgleich', 'ausgleich'); regler('eDyn', 'dyn', () => { skala = 1; groesse(); }); regler('eFps', 'fps', () => ($('fps').hidden = !einst.fps)); $('fps').hidden = !einst.fps;
@@ -78,7 +85,12 @@ function bedienung() {
     zoom: () => { if (zustand === 'spiel' && f().lebt) kam.zoomen(f()); }, rad: (r) => { if (zustand === 'spiel' && f().lebt) kam.rad(f(), r); }, reparieren: () => { if (f()) f().eingabe.reparieren = true; },
     menuTaste: (e) => { if (zustand === 'tod') { const i = ['Digit1', 'Digit2', 'Digit3'].indexOf(e.code); if (i >= 0) panzerWaehlen(PANZER_LISTE[i].id, 'wieder'); if (e.code === 'Enter') { e.preventDefault(); einsteigen(); } } }, touchModus: (an) => { document.body.classList.toggle('touch', an); if (tutorial) tutorial.touch = an; },
   };
-  document.body.classList.toggle('touch', steuerung.touch); document.addEventListener('visibilitychange', () => { if (document.hidden && zustand === 'spiel') pause(); });
+  document.body.classList.toggle('touch', steuerung.touch); document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) { if (raumOffen && !netz) raumErstellen(raumOffen); return; }
+    // Beim Einladen muss der Gastgeber die Seite verlassen dürfen, um den Link zu verschicken. Sonst endet die Verbindung sauber.
+    if (netz && !raumOffen) getrennt('tab', netz.gastgeber ? 'Du hast das Spiel verlassen, deshalb wurde der Raum geschlossen.' : 'Du hast das Spiel verlassen, deshalb wurde die Verbindung getrennt.'); else if (!netz && zustand === 'spiel') pause();
+  });
+  addEventListener('pagehide', () => { raumOffen = false; netz?.destroy(); }); addEventListener('pageshow', (e) => { if (e.persisted && netz) getrennt('tab', 'Die Verbindung wurde getrennt.'); });
 }
 
 // ---------------------------------------------------------------- Spielablauf
@@ -90,34 +102,86 @@ function vollbild() {
   if (!steuerung.touch || document.fullscreenElement || !document.documentElement.requestFullscreen) return;
   try { document.documentElement.requestFullscreen({ navigationUI: 'hide' }).then(() => screen.orientation?.lock?.('landscape')).catch(() => {}); } catch { /* nicht erlaubt */ }
 }
-function gefecht() {
+function gefechtBauen(mehr = {}) {
   spielEnde(); karteWechseln(talKarte); document.body.classList.remove('platz');
-  spiel = new Gefecht({ karte, szene, effekte, ton, stufe: einst.stufe, panzer: einst.panzer, melden: {
-    treffer: (e) => anzeige.treffer(e), eigenerTreffer: (e) => { anzeige.trefferVon(e.von); if (!e.zerstoert) anzeige.hinweis(e.art === 'abprall' ? 'Treffer abgeprallt' : e.art === 'gestoppt' ? 'Panzerung hat gehalten' : e.text, e.schaden > 1 || e.teile.some((t) => t.neu) ? '#ff5440' : '#f6ecdf', 1.8); },
+  spiel = new Gefecht({ karte, szene, effekte, ton, stufe: einst.stufe, panzer: einst.panzer, ...mehr, melden: {
+    treffer: (e) => anzeige.treffer(e), eigenerTreffer: (e) => { if (e.von) anzeige.trefferVon(e.von); if (!e.zerstoert) anzeige.hinweis(e.art === 'abprall' ? 'Treffer abgeprallt' : e.art === 'gestoppt' ? 'Panzerung hat gehalten' : e.text, e.schaden > 1 || e.teile.some((t) => t.neu) ? '#ff5440' : '#f6ecdf', 1.8); },
     freund: () => anzeige.hinweis('Achtung, Verbündeter!', '#8fb8ff', 1.4), geladen: (f) => ton.geladen(f.typ.kaliber), repariert: () => { anzeige.hinweis('Repariert', '#62d98f', 1.2); ton.klick(1.5); },
     abschuss: (f, e) => anzeige.meldung(e?.von, f, e), zerstoert: (f, e) => tod(f, e),
     punkt: (was, team) => { if (was === 'erobert') { anzeige.hinweis(team === 0 ? 'Brücke eingenommen' : `${TEAMS[1].name} hat die Brücke`, TEAMS[team].farbe); ton.signal(team === 0); } else anzeige.hinweis('Brücke wieder neutral'); },
     ende: () => { endeIn = 3.2; zeitlupe = 0.35; if (zustand === 'tod') anzeige.zeigen(null); const s = spiel.vorbei.sieger; anzeige.hinweis(s === 0 ? 'Sieg' : s === 1 ? 'Niederlage' : 'Unentschieden', s === null ? '' : TEAMS[s].farbe, 3); ton.signal(s === 0); },
   } });
-  losspielen(); anzeige.hinweis('Nehmt die Brücke ein', '', 3.2);
+  return spiel;
 }
+function gefecht() { gefechtBauen(); losspielen(); anzeige.hinweis('Nehmt die Brücke ein', '', 3.2); }
 async function platz() {
   spielEnde(); zustand = 'laden'; anzeige.zeigen(null); $('ladebild').hidden = false; $('ladebild').classList.remove('fertig'); anzeige.laden('Schießplatz vorbereiten', 0.1); await new Promise((r) => setTimeout(r, 40));
   const k = new Karte('platz'); await k.bauen(1024, (t, p) => anzeige.laden(t, p), atmen); k.grafik(GRAFIK[einst.grafik]); karteWechseln(k); document.body.classList.add('platz');
   spiel = new Gefecht({ karte, szene, effekte, ton, panzer: 'mittel', modus: 'platz', melden: { treffer: (e) => { anzeige.treffer(e); tutorial?.treffer(e); }, geladen: (f) => ton.geladen(f.typ.kaliber), repariert: () => anzeige.hinweis('Repariert', '#62d98f', 1.2), zerstoert: () => {} } });
   losspielen(); anzeige.geladen(); tutorial = new Tutorial(spiel, anzeige, steuerung.touch, () => { anzeige.hinweis('Bereit fürs Gefecht', '#FF7A1A', 3); setTimeout(() => { if (karte.art === 'platz' && zustand === 'spiel') menue(); }, 3400); });
 }
-function pause() { zustand = 'pause'; zuletztPause = performance.now(); steuerung.schalten(false); steuerung.loesen(); anzeige.zeigen('pause'); ton.stumm(true); ton.motorenAus(); }
+function pause() { zustand = 'pause'; $('bNeu').hidden = !!netz && !netz.gastgeber; $('pauseRaum').hidden = !netz; if (netz) $('pauseRaum').textContent = `Raum ${netz.code} · Das Gefecht läuft weiter. ${netz.gastgeber ? 'Wechselst du den Tab, endet der Raum für alle.' : 'Wechselst du den Tab, trennt das die Verbindung.'}`; zuletztPause = performance.now(); steuerung.schalten(false); steuerung.loesen(); anzeige.zeigen('pause'); if (!netz) { ton.stumm(true); ton.motorenAus(); } }
 function weiter() { zuletztPause = performance.now(); ton.stumm(false); $('einstellungen').hidden = $('hilfe').hidden = true; if (!spiel.spieler.fahrzeug.lebt) { zustand = 'tod'; anzeige.zeigen('wieder'); return; } zustand = 'spiel'; anzeige.zeigen(null); steuerung.schalten(true); steuerung.sperren(); }
 function tod(f, e) { kam.zoom = 0; kam.fov = 58; f.modell.sichtbar(true); if (spiel.vorbei) return; zustand = 'tod'; wieder = PANZER_LISTE.find((p) => p.id !== f.typ.id && p.id === einst.panzer)?.id || PANZER_LISTE.find((p) => p.id !== f.typ.id).id; steuerung.schalten(false); steuerung.loesen(); setTimeout(() => { if (zustand === 'tod' && spiel && !spiel.vorbei) anzeige.wieder(f, e, wieder); }, 1300); }
-function einsteigen() { const t = spiel?.spieler; if (zustand !== 'tod' || !t || t.einstieg > 0 || spiel.vorbei) return; spiel.einsteigen(t, wieder); kam.zuruecksetzen(t.fahrzeug.kurs); zustand = 'spiel'; anzeige.zeigen(null); steuerung.schalten(true); steuerung.sperren(); }
-function auswerten() { zustand = 'ende'; steuerung.schalten(false); steuerung.loesen(); anzeige.hud(false); anzeige.ende(spiel); ton.motorenAus(); }
+function einsteigen() { const t = spiel?.spieler; if (zustand !== 'tod' || !t || t.einstieg > 0 || spiel.vorbei) return; if (netz && !netz.gastgeber) { netz.einsteigenBitte(wieder); steuerung.sperren(); return; } spiel.einsteigen(t, wieder); eingestiegen(t.fahrzeug); }
+function eingestiegen(f) { kam.zuruecksetzen(f.kurs); zustand = 'spiel'; anzeige.zeigen(null); steuerung.schalten(true); steuerung.sperren(); }
+function auswerten() { zustand = 'ende'; steuerung.schalten(false); steuerung.loesen(); anzeige.hud(false); $('bNochmal').hidden = !!netz && !netz.gastgeber; $('endeWarten').hidden = !netz || netz.gastgeber; anzeige.ende(spiel); ton.motorenAus(); }
+
+// ---------------------------------------------------------------- Mehrspieler
+/** Raumcode in der Adresszeile zeigen oder entfernen, ohne neu zu laden. */
+function adresse(code = null) { try { const u = new URL(location.href); if (code) u.searchParams.set('room', code); else u.searchParams.delete('room'); history.replaceState(null, '', u); } catch { /* eingebettet nicht erlaubt */ } }
+const einladungsLink = (code) => `${location.origin}${location.pathname}?room=${code}`;
+function netzTrennen() { netzLauf++; raumOffen = false; if (!netz) return; netz.destroy(); netz = null; adresse(); }
+function mehrZeigen(text = '', fehler = false, code = null) { const s = $('mehrStatus'); s.hidden = !text; s.textContent = text; s.classList.toggle('fehler', fehler); if (code) $('eCode').value = code; $('bErstellen').disabled = $('bBeitreten').disabled = false; anzeige.zeigen('mehr'); }
+function getrennt(art, text) {
+  const n = netz, code = n?.code, gast = n && !n.gastgeber; if (!n) return; n.destroy(); netz = null;
+  // Bricht die Verbindung ab, während der Gastgeber noch einlädt, denselben Raum wieder öffnen (notfalls erst beim Zurückkommen)
+  if (raumOffen && art !== 'fassung') { raumOffen = code; if (!document.hidden) raumErstellen(code); return; }
+  menue(); adresse(); mehrZeigen(text, true, gast && art !== 'gastgeber' ? code : null);
+}
+function spielerZeigen(ids) { if (!netz) return; $('raumSpieler').replaceChildren(...Array.from({ length: HOECHSTENS }, (_, i) => { const li = document.createElement('li'), da = ids.includes(i); li.textContent = da ? `Spieler ${i + 1}${i === 0 ? ' (du)' : ''}` : 'Platz frei'; li.classList.toggle('frei', !da); return li; })); }
+const haken = () => ({ spieler: spielerZeigen, hinweis: (t) => anzeige.hinweis(t, '#8fb8ff', 2.6), getrennt, eingestiegen });
+
+async function raumErstellen(wunsch = null) {
+  const lauf = ++netzLauf; if (!raumOffen) mehrZeigen('Raum wird erstellt …'); $('bErstellen').disabled = $('bBeitreten').disabled = true;
+  let raum; try { raum = await Gastgeber.oeffnen(wunsch); } catch (e) { if (lauf === netzLauf) { raumOffen = false; if (zustand !== 'menue') menue(); mehrZeigen(e.message, true); } return; }
+  if (lauf !== netzLauf) { raum.destroy(); return; }
+  raumOffen = true; $('eLink').value = einladungsLink(raum.code); $('raumCode').textContent = `Raumcode: ${raum.code}`;
+  netz = new AlsGastgeber(raum, { ...haken(), starten: (o) => {
+    gefechtBauen(o); if (!o.wartet) { losspielen(); anzeige.hinweis('Nehmt die Brücke ein', '', 3.2); return spiel; }
+    zustand = 'warten'; steuerung.schalten(false); steuerung.loesen(); kam.zuruecksetzen(spiel.spieler.fahrzeug.kurs); anzeige.hud(false); anzeige.kartenbild(karte); anzeige.zeigen('raum'); return spiel;
+  } });
+  karte.natur.herstellen(); netz.runde(true); spielerZeigen(netz.ids);
+}
+async function raumBeitreten(eingabe) {
+  const code = codeSaeubern(eingabe), lauf = ++netzLauf; if (!codeGueltig(code)) { mehrZeigen('Ein Raumcode hat 4 Zeichen, zum Beispiel AB12.', true, code); return; }
+  mehrZeigen(`Verbinde mit Raum ${code} …`, false, code); $('bErstellen').disabled = $('bBeitreten').disabled = true;
+  let raum; try { raum = await Gast.beitreten(code); } catch (e) { if (lauf === netzLauf) { adresse(); mehrZeigen(e.message, true, code); } return; }
+  if (lauf !== netzLauf) { raum.destroy(); return; }
+  adresse(code); let dabei = false;
+  netz = new AlsGast(raum, { ...haken(), starten: (o) => {
+    gefechtBauen(o); if (spiel.vorbei) { dabei = true; auswerten(); return spiel; }
+    // Am Computer braucht der Browser einen Klick, bevor er den Mauszeiger einfängt. Auf Touch-Geräten geht es sofort los.
+    if (steuerung.touch || dabei) { losspielen(); anzeige.hinweis(o.welt.wartet ? 'Der Gastgeber startet gleich' : 'Nehmt die Brücke ein', '', 3.2); }
+    else { zustand = 'warten'; steuerung.schalten(false); kam.zuruecksetzen(spiel.spieler.fahrzeug.kurs); anzeige.hud(false); anzeige.kartenbild(karte); $('bereitText').textContent = `Raum ${code}. ${o.welt.wartet ? 'Das Gefecht beginnt, sobald der Gastgeber startet. Du kannst dich schon umsehen.' : 'Das Gefecht läuft bereits.'}`; anzeige.zeigen('bereit'); }
+    dabei ||= steuerung.touch; return spiel;
+  } }, einst.panzer);
+  $('bMitspielen').addEventListener('click', () => (dabei = true), { once: true });
+}
+async function linkKopieren() {
+  const e = $('eLink'); let ok = false; try { await navigator.clipboard.writeText(e.value); ok = true; } catch { e.focus(); e.select(); try { ok = document.execCommand('copy'); } catch { /* von Hand */ } }
+  const b = $('bKopieren'); b.textContent = ok ? 'Kopiert' : 'Link ist markiert'; setTimeout(() => (b.textContent = 'Link kopieren'), 1800);
+}
+async function linkTeilen() {
+  if (!navigator.share) { linkKopieren(); return; }
+  try { await navigator.share({ title: 'Kettenstahl', text: 'Spiel mit mir Kettenstahl:', url: $('eLink').value }); } catch (e) { if (e.name !== 'AbortError') linkKopieren(); }
+}
 
 // ---------------------------------------------------------------- Schleife
 /** Ein Schritt der Simulation, unabhängig vom Bild. Höchstens 1/60 s je Teilschritt. */
 function simulieren(dt) {
   const f = spiel.spieler.fahrzeug, e = f.eingabe;
-  if (zustand === 'spiel' && f.lebt && !spiel.vorbei) { const s = steuerung.fahren(); e.gas = s.gas; e.lenkung = s.lenkung; e.handbremse = s.handbremse; if (steuerung.feuerAbholen()) e.feuern = true; } else if (f.lebt && spiel.vorbei) { e.gas = e.lenkung = 0; }
+  if (zustand === 'spiel' && f.lebt && !spiel.vorbei) { const s = steuerung.fahren(); e.gas = s.gas; e.lenkung = s.lenkung; e.handbremse = s.handbremse; if (steuerung.feuerAbholen()) e.feuern = true; } else if (f.lebt && (spiel.vorbei || netz)) { e.gas = e.lenkung = 0; }
   const n = Math.max(1, Math.ceil(dt * 60 - 0.01)); for (let i = 0; i < n; i++) { spiel.schritt(dt / n); if (!spiel) return; } tutorial?.schritt(dt);
 }
 let langsam = 0; // Messungen in Folge, in denen auch die kleinste Auflösung nicht gereicht hat
@@ -135,6 +199,8 @@ function aufloesung(fps) {
   if (messung <= -2 && skala > 0.55) { skala = Math.max(0.55, skala - 0.12); messung = 0; groesse(); } else if (messung >= 14 && skala < 1) { skala = Math.min(1, skala + 0.06); messung = 0; groesse(); }
 }
 const _b = new THREE.Vector3();
+/** Steht die Simulation? Im Mehrspieler läuft das Gefecht auch hinter der Pause weiter. */
+const steht = () => zustand === 'ende' || (zustand === 'pause' && !netz);
 function bild(dt) {
   if (zustand === 'laden') return; let k = kam.k;
   if (zustand === 'menue') {
@@ -142,7 +208,7 @@ function bild(dt) {
     _b.set(p.x, p.y + (hoch ? 0.4 : -0.75), p.z); k.lookAt(_b); if (!hoch) { k.translateX(-1.5); k.updateMatrixWorld(); } karte.schritt(dt); effekte.schritt(dt, karte); himmel.folgen(p, _b.set(0, 0, 0), dt);
   } else if (spiel) {
     const f0 = spiel.spieler.fahrzeug;
-    if (zustand !== 'pause' && zustand !== 'ende') {
+    if (!steht()) {
       if (f0.lebt) { const b = zustand === 'spiel' ? steuerung.blick(dt, kam.k.fov / 58) : { x: 0, y: 0 }; if (f0.lebt) kam.bild(dt, f0, b, spiel, effekte.wackeln); }
       simulieren(dt * zeitlupe); if (!spiel) return; const f = spiel.spieler.fahrzeug;
       if (!f.lebt) { const p = f.pos, w = (spiel.zeit - f.todZeit) * 0.12 + kam.yaw + Math.PI; _b.set(p.x + Math.sin(w) * 15, 0, p.z + Math.cos(w) * 15); _b.y = Math.max(p.y + 6, karte.boden(_b.x, _b.z) + 1.5); kam.k.position.lerp(_b, 1 - Math.exp(-dt * 2.4)); kam.k.fov = 58; kam.k.updateProjectionMatrix(); kam.k.lookAt(p.x, p.y + 1.5, p.z); if (zustand === 'tod') anzeige.wiederZeit(spiel.spieler.einstieg); }
@@ -151,11 +217,11 @@ function bild(dt) {
     }
     k.updateMatrixWorld(); _b.set(0, 0, -1).transformDirection(k.matrixWorld).setY(0).normalize(); himmel.folgen(kam.zoom && f0.lebt ? _w.copy(kam.punkt) : _w.copy(spiel.spieler.fahrzeug.pos), kam.zoom && f0.lebt ? _n : _b, dt);
   }
-  karte.bild(dt, k); if (spiel && zustand !== 'pause' && zustand !== 'ende' && anzeige.trefferbild.an) anzeige.trefferbild.zeichnen(renderer, $('trefferRahmen'), dt); renderer.render(szene, k);
+  karte.bild(dt, k); if (spiel && !steht() && anzeige.trefferbild.an) anzeige.trefferbild.zeichnen(renderer, $('trefferRahmen'), dt); renderer.render(szene, k);
 }
 const _w = new THREE.Vector3(), _n = new THREE.Vector3();
 
 // Zugang für automatische Tests, siehe README.md
-window.kettenstahl = { get spiel() { return spiel; }, get zustand() { return zustand; }, get kam() { return kam; }, get renderer() { return renderer; }, get tutorial() { return tutorial; }, get karte() { return karte; }, get szene() { return szene; }, einst, steuerung: () => steuerung, gefecht, platz, menue, einsteigen, simulieren, bild, grafik, setZustand: (z) => (zustand = z), REGELN };
+window.kettenstahl = { get spiel() { return spiel; }, get zustand() { return zustand; }, get kam() { return kam; }, get renderer() { return renderer; }, get tutorial() { return tutorial; }, get karte() { return karte; }, get szene() { return szene; }, einst, steuerung: () => steuerung, gefecht, platz, menue, einsteigen, simulieren, bild, grafik, setZustand: (z) => (zustand = z), REGELN, get netz() { return netz; }, raumErstellen, raumBeitreten };
 
 starten().catch((e) => { console.error(e); anzeige.laden('Das Spiel konnte nicht starten: ' + (e.message || e), 0.02); });

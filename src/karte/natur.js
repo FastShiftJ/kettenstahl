@@ -156,6 +156,14 @@ export class Natur {
     // Achse steht senkrecht zur Fahrtrichtung, das Objekt kippt vom Panzer weg
     d.fx = rx / l; d.fz = rz / l; d.wv = d.baum ? 0.35 : 2; d.ziel = d.art === 'zaun' ? 1.5 : 1.42; this.fallende.push(d);
   }
+  /** Alle umgefahrenen Bäume, Zäune und Büsche. Orte statt Nummern, damit es auf jedem Gerät passt. */
+  liegende() { const r = (v) => Math.round(v * 100) / 100; return this.dinge.filter((d) => !d.steht).map((d) => [r(d.x), r(d.z), r(d.fx), r(d.fz)]); }
+  finden(x, z) { let best = null, bd = 0.25; for (const d of this.nahe(x, z, 1)) { const q = (d.x - x) ** 2 + (d.z - z) ** 2; if (q < bd) { bd = q; best = d; } } return best; }
+  /** Alles wieder aufstellen und dann genau die übergebenen Dinge flach hinlegen. */
+  herstellen(liste = []) {
+    this.fallende.length = 0; for (const d of this.dinge) if (!d.steht) { d.steht = true; d.winkel = 0; d.stauch = 1; this.#lege(d); }
+    for (const [x, z, fx, fz] of liste) { const d = this.finden(x, z); if (!d || !d.steht) continue; this.umwerfen(d, fx, fz); this.fallende.pop(); if (d.art === 'busch' || d.art === 'ballen') d.stauch = 0.22; else d.winkel = d.ziel; this.#lege(d); }
+  }
   schritt(dt) {
     this.zeit.value += dt;
     for (let i = this.fallende.length - 1; i >= 0; i--) {
