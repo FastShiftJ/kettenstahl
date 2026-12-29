@@ -105,7 +105,7 @@ td{border-top:1px solid var(--linie)}tr.kopf td{font:700 20px/1.2 var(--titel);b
 
 #ladebild{position:fixed;inset:0;z-index:50;display:grid;align-content:center;justify-items:center;gap:10px;padding:20px;background:linear-gradient(#2a2230,#6b4231 58%,#c46a2f 71%,#1a120d 71.3%);transition:opacity .5s}#ladebild p{color:#f1dcc6}#ladebild i{width:min(420px,70vw);height:6px;background:rgba(0,0,0,.4);border-radius:3px;margin-top:20px;overflow:hidden}#ladebild u{display:block;height:100%;width:4%;background:var(--akz);transition:width .25s}#ladebild span{font-weight:500}#ladebild.fertig{opacity:0;pointer-events:none}
 
-@media(max-width:900px),(max-height:560px){
+@media(max-width:1240px),(max-height:560px){
   .karte dl div{grid-template-columns:1fr auto}.karte i{display:none}.karte{padding:10px}.karte b{font-size:24px}
 }
 @media(max-width:760px){
@@ -117,7 +117,7 @@ td{border-top:1px solid var(--linie)}tr.kopf td{font:700 20px/1.2 var(--titel);b
   .touch.platz #panzerstand{display:none}
   .karten:not([data-karten=wieder]) .karte canvas{aspect-ratio:3.2}#start{gap:8px}#start p{font-size:15px;line-height:1.25}#start button{min-height:42px}
 }
-@media(max-height:560px) and (min-width:761px){#menue{gap:8px 22px;padding:14px 20px}#menue h1{font-size:64px}#start{gap:7px}.karte canvas{aspect-ratio:3.4}.karte dl{gap:0}.karte dl div{font-size:13.5px}button.gross{min-height:46px}button{min-height:40px;padding:6px 12px}#start p{display:none}.tafel{gap:10px;padding:14px 18px}#menue .karte dl{display:none}#menue #start button{min-height:36px;padding:4px 10px}#menue #start button.gross{min-height:42px}}
+@media(max-height:560px) and (min-width:761px){#menue{gap:8px 22px;padding:14px 20px}#menue h1{font-size:64px}#start{gap:7px}.karte canvas{aspect-ratio:3.4}.karte dl{gap:0}.karte dl div{font-size:13.5px}button.gross{min-height:46px}button{min-height:40px;padding:6px 12px}#start p{display:none}.tafel{gap:10px;padding:14px 18px}#menue .karte dl,#menue .karte>span{display:none}#menue h1{font-size:52px}#menue #start{gap:6px}#menue #start button{min-height:36px;padding:3px 10px}#menue #start button.gross{min-height:40px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 
 @media(max-width:560px){#ende th,#ende td{padding:3px 5px;font-size:14.5px}#ende th:last-child,#ende tr:not(.kopf) td:last-child{display:none}}
@@ -151,3 +151,6 @@ input[type=text]::placeholder{color:rgba(195,178,157,.6)}#eCode{text-transform:u
 }
 /* Verstecktes darf keine Klicks abfangen */
 .overlay.hidden,.overlay.hidden *,.schirm[hidden],.schirm[hidden] *{pointer-events:none!important}
+@media(min-width:761px) and (max-width:1240px){#menue .karten{gap:8px}#menue .karte{padding:9px 8px}#menue .karte dl div{font-size:14px;gap:4px}#menue .karte dt{letter-spacing:-.01em}}
+@media(max-height:430px){.karten[data-karten=wieder] .karte dl{display:none}}
+@media(max-height:680px){body:not(.touch) #treffer{top:12px;width:min(230px,30vw)}body:not(.touch) #trefferText{font-size:23px}}
