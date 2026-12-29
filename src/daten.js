@@ -74,10 +74,53 @@ export const PANZER = {
       kanone: { in: 'turm', min: [-0.32, 0.15, -0.6], max: [0.32, 0.85, 1.7] },
     },
   },
+  /** Ohne Drehturm: Der Aufbau sitzt fest auf der Wanne, das Rohr schwenkt nur wenige Grad. */
+  jaeger: {
+    id: 'jaeger', name: 'Lauerbock', klasse: 'Jagdpanzer', kasematte: true, turmWeite: 10,
+    text: 'Flach, mit der stärksten Kanone, aber ohne Drehturm. Zum Zielen dreht sich der ganze Panzer. Lauere und wechsle dann die Stellung.',
+    leben: 135, masse: 31,
+    tempo: 11.5, rueckwaerts: 0.6, schub: 3.3, leistung: 20, bremse: 8.5, gasZeit: 0.45,
+    wende: 40, wendeBeschl: 105, haftung: 11.5,
+    turm: 16, rohrTempo: 14, rohrMin: -6, rohrMax: 16,
+    nachladen: 8, durchschlag: 252, schaden: 88, v0: 350, streuung: 0.95, einzielen: 1.7, kaliber: 1.3,
+    feder: { hz: 1.2, daempfung: 0.28, nicken: 0.024, rueckstoss: 0.3 },
+    wanne: { zB: 3.25, zH: -3.1, yB: 0.44, yM: 0.95, yD: 1.32, xU: 1.0, xO: 1.6, vornO: 58, vornU: 48, seite: 10, heck: 12 },
+    turmForm: { y: 1.32, z: -0.35, vorn: 2.55, hinten: -1.75, h: 0.62, x: 1.36, neigVorn: 58, wange: 62, neigSeite: 24, neigHeck: 22 },
+    rohr: { y: 0.24, z: 1.75, l: 4.7, r: 0.095 },
+    laufwerk: { n: 6, r: 0.41, von: 2.1, bis: -2.1, vorn: [2.76, 0.62, 0.32], hinten: [-2.72, 0.62, 0.34], breite: 0.52, x: 1.32 },
+    panzer: { 'Bug oben': 104, 'Bug unten': 78, Seite: 38, Heck: 24, Dach: 14, Boden: 16, Turmfront: 112, Turmwange: 70, Turmseite: 38, Turmheck: 24, Blende: 150, Kette: 18 },
+    teile: {
+      motor: { in: 'wanne', min: [-0.8, 0.54, -2.85], max: [0.8, 1.2, -1.75] },
+      munition: { in: 'wanne', min: [-0.9, 0.54, -0.9], max: [-0.2, 1.15, 0.7] },
+      turm: { in: 'wanne', min: [-0.5, 0.95, 0.75], max: [0.5, 1.28, 1.6] },
+      kanone: { in: 'turm', min: [-0.26, 0.02, 0.5], max: [0.26, 0.5, 1.9] },
+    },
+  },
 };
-export const PANZER_LISTE = [PANZER.leicht, PANZER.mittel, PANZER.schwer];
+export const PANZER_LISTE = [PANZER.leicht, PANZER.mittel, PANZER.schwer, PANZER.jaeger];
+
+/** Lastwagen im Konvoi. Er benutzt dieselbe Grundlage wie die Panzer, hat aber Räder und keine Kanone. */
+export const LASTER = {
+  id: 'laster', name: 'Lastwagen', klasse: 'Konvoi', kasematte: true, turmWeite: 0, unbewaffnet: true, raeder: true, text: '',
+  leben: 900, masse: 12,
+  tempo: 4.4, rueckwaerts: 0.6, schub: 3, leistung: 30, bremse: 6, gasZeit: 0.6,
+  wende: 46, wendeBeschl: 90, haftung: 9,
+  turm: 1, rohrTempo: 1, rohrMin: 0, rohrMax: 0,
+  nachladen: 1, durchschlag: 0, schaden: 0, v0: 300, streuung: 1, einzielen: 1, kaliber: 0.5,
+  feder: { hz: 1.4, daempfung: 0.22, nicken: 0.03, rueckstoss: 0 },
+  wanne: { zB: 3.3, zH: -3.3, yB: 0.6, yM: 0.92, yD: 1.2, xU: 0.7, xO: 1.2, vornO: 6, vornU: 30, seite: 0, heck: 4 },
+  turmForm: { y: 1.2, z: 0, vorn: 3.15, hinten: -3.25, h: 1.6, x: 1.2, neigVorn: 12, wange: 62, neigSeite: 3, neigHeck: 2 },
+  rohr: { y: 0.7, z: 0, l: 0.5, r: 0.02 },
+  laufwerk: { n: 3, r: 0.5, von: 2.1, bis: -2.55, vorn: [2.1, 0.5, 0.5], hinten: [-2.55, 0.5, 0.5], breite: 0.36, x: 1.05, achsen: [2.1, -1.4, -2.55] },
+  panzer: { 'Bug oben': 14, 'Bug unten': 12, Seite: 8, Heck: 8, Dach: 5, Boden: 6, Turmfront: 12, Turmwange: 10, Turmseite: 6, Turmheck: 6, Blende: 1, Kette: 3 },
+  teile: { motor: { in: 'wanne', min: [-0.6, 0.7, 1.7], max: [0.6, 1.2, 3.0] } },
+};
+const ALLE = { ...PANZER, laster: LASTER };
+/** Werte zu einer Kennung, auch wenn sie aus dem Netz kommt. */
+export const typVon = (id) => (Object.hasOwn(ALLE, id) ? ALLE[id] : PANZER.mittel);
 
 export const TEIL_NAMEN = { motor: 'Motor', kette: 'Kette', turm: 'Turmantrieb', kanone: 'Kanone', munition: 'Munition' };
+export const teilName = (typ, teil) => (typ.raeder && teil === 'kette' ? 'Räder' : typ.kasematte && teil === 'turm' ? 'Richtantrieb' : TEIL_NAMEN[teil]);
 export const REPARIERBAR = ['motor', 'kette', 'turm', 'kanone'];
 export const DEFEKT_AB = 0.4; // unter diesem Zustand ist ein Bauteil ausgefallen
 
@@ -93,10 +136,40 @@ export const REGELN = {
   punktRadius: 38, einnahmeZeit: 14, proTeam: 5, wiedereinstieg: 5, kiWiedereinstieg: 9, schutzZeit: 4,
 };
 
+/** Tarnmuster für den eigenen Panzer. Womit man sie freischaltet, steht in fortschritt.js. */
+export const TARNUNG = {
+  werk: { id: 'werk', name: 'Werkslack', farben: ['#7d6a48', '#5a5136', '#93805a'], muster: 'wolken' },
+  herbst: { id: 'herbst', name: 'Herbstlaub', farben: ['#8a5a2c', '#5a3a22', '#b3853d'], muster: 'wolken' },
+  splitter: { id: 'splitter', name: 'Splitter', farben: ['#7c7a5c', '#474a38', '#a59a72'], muster: 'splitter' },
+  moor: { id: 'moor', name: 'Moor', farben: ['#4e5a3c', '#2f3828', '#6f7448'], muster: 'streifen' },
+  regenguss: { id: 'regenguss', name: 'Regenguss', farben: ['#67717a', '#434c55', '#8a959c'], muster: 'streifen' },
+  mitternacht: { id: 'mitternacht', name: 'Mitternacht', farben: ['#343b4c', '#1f2430', '#4a5468'], muster: 'splitter' },
+  raster: { id: 'raster', name: 'Raster', farben: ['#8b8468', '#5b5c48', '#b1a888'], muster: 'raster' },
+  glut: { id: 'glut', name: 'Glut', farben: ['#3b322c', '#241d19', '#d8631a'], muster: 'raster' },
+};
+
+export const MODI = {
+  gefecht: { id: 'gefecht', name: 'Brücke', text: 'Nehmt die Brücke in der Mitte ein und haltet sie.' },
+  konvoi: { id: 'konvoi', name: 'Konvoi', text: 'Bringt mindestens 2 von 4 Lastwagen durch das Tal.' },
+};
+/** Konvoi: Lastwagen, Reserve der Angreifer, Vorbereitungszeit, Umkreis, in dem eine Begleitung nötig ist. */
+export const KONVOI = { laster: 4, noetig: 2, reserve: 16, vorlauf: 14, begleitung: 75 };
+
+/**
+ * Wetter wirkt auf alle gleich. sicht = Faktor für die KI, sichtweite = so weit reichen Entfernungsmesser und Vorhersage im
+ * Fadenkreuz, haftung/tempo/staub = Boden.
+ */
+export const WETTER = {
+  abend: { id: 'abend', name: 'Abend', sicht: 1, sichtweite: 900, haftung: 1, tempo: 1, staub: 1, text: 'Klare Sicht bis zum Rand des Tals.' },
+  regen: { id: 'regen', name: 'Regen', sicht: 0.78, sichtweite: 420, haftung: 0.74, tempo: 0.92, staub: 0.04, text: 'Nasser Boden: längere Bremswege, weniger Sicht.' },
+  nebel: { id: 'nebel', name: 'Nebel', sicht: 0.5, sichtweite: 190, haftung: 0.95, tempo: 1, staub: 0.5, text: 'Gegner tauchen erst auf kurze Entfernung auf.' },
+  nacht: { id: 'nacht', name: 'Nacht', sicht: 0.5, sichtweite: 260, haftung: 1, tempo: 1, staub: 0.9, dunkel: true, text: 'Scheinwerfer zeigen dir den Weg, verraten dich aber.' },
+};
+
 export const GRAFIK = {
-  niedrig: { id: 'niedrig', name: 'Niedrig', pixel: 1, schatten: 0, gras: 0, partikel: 450, sicht: 900, spuren: 900, baumWind: false, licht: 0, text: 'Ohne Schattenwurf und Gras, für schwächere Geräte.' },
-  mittel: { id: 'mittel', name: 'Mittel', pixel: 1.25, schatten: 1024, schattenWeite: 70, gras: 5200, grasWeite: 44, partikel: 900, sicht: 1500, spuren: 1800, baumWind: true, licht: 1, text: 'Schatten in der Nähe, etwas Gras. Empfohlen für Tablets.' },
-  hoch: { id: 'hoch', name: 'Hoch', pixel: 2, schatten: 2048, schattenWeite: 110, gras: 17000, grasWeite: 70, partikel: 1600, sicht: 2200, spuren: 3200, baumWind: true, licht: 2, text: 'Weite Schatten, dichtes Gras, volle Auflösung.' },
+  niedrig: { id: 'niedrig', name: 'Niedrig', pixel: 1, schatten: 0, gras: 0, partikel: 450, sicht: 900, regen: 900, spuren: 900, baumWind: false, licht: 0, text: 'Ohne Schattenwurf und Gras, für schwächere Geräte.' },
+  mittel: { id: 'mittel', name: 'Mittel', pixel: 1.25, schatten: 1024, schattenWeite: 70, gras: 5200, grasWeite: 44, partikel: 900, sicht: 1500, regen: 2200, spuren: 1800, baumWind: true, licht: 1, text: 'Schatten in der Nähe, etwas Gras. Empfohlen für Tablets.' },
+  hoch: { id: 'hoch', name: 'Hoch', pixel: 2, schatten: 2048, schattenWeite: 110, gras: 17000, grasWeite: 70, partikel: 1600, sicht: 2200, regen: 4200, spuren: 3200, baumWind: true, licht: 2, text: 'Weite Schatten, dichtes Gras, volle Auflösung.' },
 };
 
 export const SCHWERKRAFT = 9.81;

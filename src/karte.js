@@ -16,7 +16,7 @@ const UNTERGRUND = {
 export class Karte {
   constructor(art = 'tal') {
     this.art = art; this.name = art === 'tal' ? 'Emberaue' : 'Schießplatz Kaltgrund';
-    this.hindernisse = []; this.gruppe = new THREE.Group(); this.strassen = STRASSEN;
+    this.werte = UNTERGRUND; this.hindernisse = []; this.gruppe = new THREE.Group(); this.strassen = STRASSEN;
     this.basen = art === 'tal' ? [{ x: -290, z: 0, blick: Math.PI / 2 }, { x: 290, z: 0, blick: -Math.PI / 2 }] : [{ x: 0, z: -205, blick: 0 }, { x: 0, z: 200, blick: Math.PI }];
   }
   async bauen(feinPx, meldung, atmen) {
@@ -44,7 +44,9 @@ export class Karte {
   }
   tiefesWasser(x, z) { return this.art === 'tal' && this.boden(x, z) < -1.25; }
   untergrund(x, z) { return this.gelaende.untergrund(x, z); }
-  bodenwerte(x, z) { return UNTERGRUND[this.untergrund(x, z)]; }
+  bodenwerte(x, z) { return this.werte[this.untergrund(x, z)]; }
+  /** Regen macht den Boden glatt und bindet den Staub. */
+  wetter(w) { this.werte = Object.fromEntries(Object.entries(UNTERGRUND).map(([n, u]) => [n, { tempo: u.tempo * w.tempo, haftung: u.haftung * w.haftung, staub: u.staub * w.staub }])); this.gelaende?.naesse(w.id === 'regen'); }
 
   /**
    * Strahl gegen Boden und feste Hindernisse.

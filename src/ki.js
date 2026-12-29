@@ -10,7 +10,7 @@ export class KI {
   constructor(teilnehmer, spiel, stufe, nummer) { this.t = teilnehmer; this.spiel = spiel; this.stufe = STUFEN[stufe]; this.nummer = nummer; this.takt = Math.random() * 0.25; this.letzteBahn = null; }
 
   einsteigen(fz) {
-    this.f = fz; fz.ladeFaktor = this.stufe.ladeZuschlag; this.gesehen = new Map(); this.ziel = null; this.weg = null; this.wegZiel = null; this.zustand = 'marsch'; this.stau = 0; this.befreien = 0; this.befreitN = 0; this.pruefPos = fz.pos.clone(); this.pruefZeit = 0; this.haltZeit = 0; this.deckungAb = 0; this.nx = gauss(); this.ny = gauss(); this.zielZeit = 0; this.warte = zufall(0, 1.6); this.problem = []; this.wegSperre = 0; this.stellungBis = 0;
+    this.f = fz; fz.ladeFaktor = this.stufe.ladeZuschlag; if (this.spiel.konvoi) { this.#grund(fz); this.zustand = 'punkt'; this.marsch = []; return; } this.#grund(fz);
     // Jeder Panzer bekommt eine Route; nach einer Zerstörung lieber eine andere
     const wege = ['mitte', 'nord', 'sued'], start = ['mitte', 'nord', 'sued', 'mitte', waehle(wege)][this.nummer % 5];
     this.bahn = this.letzteBahn ? waehle(wege.filter((w) => w !== this.letzteBahn)) : start; this.letzteBahn = this.bahn;
@@ -20,10 +20,14 @@ export class KI {
     this.marsch = this.marsch.map(([x, z]) => ({ x: x + zufall(-5, 5), z: z + zufall(-5, 5) }));
   }
 
+  #grund(fz) {
+    this.gesehen = new Map(); this.ziel = null; this.weg = null; this.wegZiel = null; this.zustand = 'marsch'; this.stau = 0; this.befreien = 0; this.befreitN = 0; this.pruefPos = fz.pos.clone(); this.pruefZeit = 0; this.haltZeit = 0; this.deckungAb = 0; this.nx = gauss(); this.ny = gauss(); this.zielZeit = 0; this.warte = zufall(0, 1.6); this.problem = []; this.wegSperre = 0; this.stellungBis = 0;
+  }
+
   schritt(dt) {
-    const f = this.f; if (!f || !f.lebt) return;
+    const f = this.f; if (!f || !f.lebt) return; if (this.t.laster) { this.#lastwagen(dt); return; }
     this.takt -= dt; if (this.takt <= 0) { this.takt = 0.22 + Math.random() * 0.06; this.#sehen(0.25); this.#entscheiden(); }
-    this.#zielen(dt); this.#fahren(dt);
+    this.#zielen(dt); this.#fahren(dt); if (this.spiel.wetter.dunkel) f.lampe = !this.ziel && !(this.spiel.konvoi && f.team === 1); // mit Ziel vor Augen wird abgeblendet
     if (f.defekte.length && !f.reparatur) { const eilig = f.defekt('motor') || f.defekt('kette'); if (eilig || !this.ziel || this.zustand === 'deckung') f.eingabe.reparieren = true; }
   }
 
@@ -31,9 +35,9 @@ export class KI {
   #sehen(dt) {
     const f = this.f, S = this.spiel, auge = f.augpunkt(_a), jetzt = S.zeit;
     for (const o of S.fahrzeuge) {
-      if (o.team === f.team || !o.lebt) continue;
+      if (o.team === f.team || !o.lebt || o.fahrer?.angekommen) { this.gesehen.delete(o); continue; }
       let g = this.gesehen.get(o); if (!g) this.gesehen.set(o, (g = { wert: 0, sicht: false, pos: null, zeit: -99 }));
-      const d = f.pos.distanceTo(o.pos), schoss = jetzt - (o.letzterSchuss ?? -99) < 2.5, reich = this.stufe.sicht * (schoss ? 1.45 : 1) * (Math.abs(o.tempo) < 0.5 && !schoss ? 0.82 : 1);
+      const d = f.pos.distanceTo(o.pos), schoss = jetzt - (o.letzterSchuss ?? -99) < 2.5, hell = S.wetter.dunkel && (o.lampe || schoss) ? 1.7 : 1, reich = this.stufe.sicht * S.wetter.sicht * hell * (schoss ? 1.45 : 1) * (Math.abs(o.tempo) < 0.5 && !schoss ? 0.82 : 1);
       g.sicht = d < reich && (S.karte.sichtfrei(auge, o.augpunkt(_b)) || S.karte.sichtfrei(auge, o.mitte(_b)));
       if (g.sicht) {
         const w = Math.abs(winkel(Math.atan2(o.pos.x - f.pos.x, o.pos.z - f.pos.z) - f.kurs - f.turmWinkel)), tempo = (d < 70 ? 3.4 : 1.7 - d / 340) * (w < 0.7 ? 1.2 : 0.55) * (schoss ? 1.9 : 1);
@@ -51,7 +55,7 @@ export class KI {
     for (const [o, g] of this.gesehen) {
       if (!o.lebt || g.wert < 1 || !g.sicht) continue;
       const d = f.pos.distanceTo(o.pos), andere = S.teilnehmer.filter((t) => t.ki && t.ki !== this && t.team === f.team && t.ki.ziel === o).length;
-      const w = d - (o === this.ziel ? 45 : 0) + andere * 40 - (1 - o.leben / o.typ.leben) * 45 - (S.imPunkt(o) ? 30 : 0) - (o.reparatur ? 20 : 0);
+      const w = d - (o === this.ziel ? 45 : 0) + andere * 40 - (1 - o.leben / o.typ.leben) * 45 - (S.imPunkt(o) ? 30 : 0) - (o.reparatur ? 20 : 0) + (o.fahrer?.laster ? 22 : 0);
       if (w < bw) { bw = w; best = o; }
     }
     if (best !== this.ziel) { this.ziel = best; this.zielZeit = 0; this.nx = gauss(); this.ny = gauss(); this.schwach = Math.random() < st.schwachstelle; this.sperrZeit = 0; }
@@ -70,7 +74,7 @@ export class KI {
     if (this.zustand === 'vor') { if (jetzt > this.vorBis || (!this.weg && !this.ziel)) this.zustand = 'marsch', this.wegZiel = null; else return; }
     // Leichte Panzer umgehen einen Gegner, den sie von vorn nicht durchschlagen
     if (this.zustand === 'flanke') { if (jetzt > this.flankeBis || !this.weg) { this.zustand = 'marsch'; this.wegZiel = null; } else return; }
-    if (this.ziel && this.sperrZeit > 2.2 && f.typ.id !== 'schwer' && dz < 200) {
+    if (this.ziel && this.sperrZeit > 2.2 && f.typ.id !== 'schwer' && !f.typ.kasematte && dz < 200) {
       const o = this.ziel, s = Math.random() < 0.5 ? 1 : -1, w = o.kurs + s * zufall(1.7, 2.3), r = zufall(28, 55), p = { x: o.pos.x + Math.sin(w) * r, z: o.pos.z + Math.cos(w) * r };
       this.sperrZeit = -4; if (S.navi.frei(p.x, p.z)) { this.zustand = 'flanke'; this.flankeBis = jetzt + 14; this.zielSetzen(p); return; }
     }
@@ -81,6 +85,7 @@ export class KI {
       else { this.zustand = 'punkt'; this.wegZiel = null; }
     }
     if (this.zustand === 'punkt' && (!this.wegZiel || jetzt > this.stellungBis)) {
+      if (S.konvoi) { this.stellungBis = jetzt + (f.team === 0 ? zufall(5, 9) : zufall(8, 16)); this.zielSetzen(S.konvoi.stellung(this)); return; }
       const sicher = S.punkt.besitzer === f.team && Math.abs(S.punkt.wert) > 0.95 && S.punkt.anzahl[1 - f.team] === 0, drin = S.teilnehmer.filter((t) => t.team === f.team && t.fahrzeug?.lebt && t.fahrzeug !== f && S.imPunkt(t.fahrzeug)).length;
       this.stellungBis = jetzt + zufall(14, 30); this.zielSetzen(this.#stellung(sicher && drin >= 1));
     }
@@ -142,8 +147,16 @@ export class KI {
     e.gas = gas * rs; e.lenkung = klemme(lenk, -1, 1);
     this.#festPruefen(dt, Math.abs(gas) > 0.15 || Math.abs(lenk) > 0.4);
   }
+  /** Lastwagen: der Strecke folgen, Abstand halten, ohne Begleitung warten. Reifen flickt die Besatzung selbst. */
+  #lastwagen(dt) {
+    const f = this.f, K = this.spiel.konvoi, e = f.eingabe, z = K.fahrziel(this.t); if (f.defekte.length && !f.reparatur) e.reparieren = true;
+    e.ziel.set(f.pos.x + Math.sin(f.kurs) * 200, f.pos.y + 1, f.pos.z + Math.cos(f.kurs) * 200);
+    if (!z || (this.t.angekommen && Math.hypot(z.x - f.pos.x, z.z - f.pos.z) < 5)) { e.gas = e.lenkung = 0; e.handbremse = true; this.pruefZeit = 0; this.pruefPos.copy(f.pos); return; }
+    if (!this.wegZiel || Math.hypot(this.wegZiel.x - z.x, this.wegZiel.z - z.z) > 12 || !this.weg) { if (this.wegSperre > 1e8) this.wegSperre = 0; if (this.wegSperre <= 0) this.zielSetzen({ x: z.x, z: z.z }); }
+    this.zustand = 'konvoi'; this.#fahren(dt);
+  }
   /** Hull-Winkel: Bug leicht schräg zum Gegner, das macht die Panzerung wirksam dicker. */
-  #anwinkeln(o) { const f = this.f, z = winkel(Math.atan2(o.pos.x - f.pos.x, o.pos.z - f.pos.z) - f.kurs), s = (f.id % 2 ? 1 : -1) * grad(f.typ.id === 'leicht' ? 0 : 20), err = winkel(z + s); if (Math.abs(err) > 0.22) f.eingabe.lenkung = klemme(-err * 1.6, -0.8, 0.8); }
+  #anwinkeln(o) { const f = this.f; if (f.typ.kasematte) { f.eingabe.lenkung = f.nachdrehen(); return; } const z = winkel(Math.atan2(o.pos.x - f.pos.x, o.pos.z - f.pos.z) - f.kurs), s = (f.id % 2 ? 1 : -1) * grad(f.typ.id === 'leicht' ? 0 : 20), err = winkel(z + s); if (Math.abs(err) > 0.22) f.eingabe.lenkung = klemme(-err * 1.6, -0.8, 0.8); }
   /** Bleibt der Panzer trotz Gas stehen, setzt er zurück, merkt sich die Stelle und plant neu. */
   #festPruefen(dt, will) {
     const f = this.f; if (!will || f.defekt('motor') || f.defekt('kette')) { this.pruefZeit = 0; this.pruefPos.copy(f.pos); return; }

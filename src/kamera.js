@@ -33,13 +33,13 @@ export class SpielerKamera {
     // Zielpunkt: erster Kontakt entlang der Bildmitte
     this.blickrichtung(d); _p.copy(k.position).addScaledVector(d, start); let t0 = 900; const s = spiel.karte.strahl(_p, d, 900); if (s) t0 = s.t; let ueber = null;
     for (const o of spiel.fahrzeuge) { if (o === f || o.versunken) continue; const b = beruehrungen(o, _p, d, t0); if (b.length && b[0].t <= t0) { t0 = b[0].t; ueber = o; } }
-    this.punkt.copy(_p).addScaledVector(d, t0); this.ueber = ueber; this.weite = f.pos.distanceTo(this.punkt); this.himmel = t0 >= 899;
+    this.punkt.copy(_p).addScaledVector(d, t0); this.ueber = ueber; this.weite = f.pos.distanceTo(this.punkt); this.verdeckt = this.weite > (spiel.wetter?.sichtweite ?? 900); this.himmel = t0 >= 899;
     const lager = f.lager(_q);
     if (this.einst.ausgleich && !this.himmel) { const r = schussrichtung(lager, this.punkt, f.typ.v0, new THREE.Vector3()); f.eingabe.ziel.copy(lager).addScaledVector(r, 500); } else f.eingabe.ziel.copy(this.punkt);
     // Vorhersage für die Farbe des Fadenkreuzes: echte Flugbahn aus der jetzigen Rohrlage
     if ((this.takt -= dt) <= 0) {
       this.takt = 0.05; const b = spiel.bahnTesten(lager, f.rohrRichtung(), f.typ.v0, f); this.prognose = null; this.bahn = b;
-      if (b?.fz?.lebt) this.prognose = b.fz.team === f.team ? { farbe: 'freund' } : vorhersage(b.fz, b.start, b.richtung, b.laenge, durchschlagBei(f.typ, b.tempo));
+      if (b?.fz?.lebt && b.strecke < (spiel.wetter?.sichtweite ?? 900)) this.prognose = b.fz.team === f.team ? { farbe: 'freund' } : vorhersage(b.fz, b.start, b.richtung, b.laenge, durchschlagBei(f.typ, b.tempo));
     }
   }
 }

@@ -65,7 +65,7 @@ export class Ton {
 
   /** Dauerklang: Motor und Ketten der nächsten Fahrzeuge. */
   #motorBauen(typ) {
-    const c = this.c, m = { aus: c.createGain(), tp: c.createBiquadFilter(), pan: c.createStereoPanner() }, tief = { leicht: 1.45, mittel: 1, schwer: 0.68 }[typ.id] || 1; m.tief = tief; m.aus.gain.value = 0; m.tp.type = 'lowpass'; m.aus.connect(m.tp); m.tp.connect(m.pan); m.pan.connect(this.welt);
+    const c = this.c, m = { aus: c.createGain(), tp: c.createBiquadFilter(), pan: c.createStereoPanner() }, tief = { leicht: 1.45, mittel: 1, schwer: 0.68, jaeger: 0.86, laster: 1.25 }[typ.id] || 1; m.tief = tief; m.aus.gain.value = 0; m.tp.type = 'lowpass'; m.aus.connect(m.tp); m.tp.connect(m.pan); m.pan.connect(this.welt);
     m.o = [['sawtooth', 1, 0.3], ['square', 0.5, 0.22], ['sawtooth', 1.507, 0.13]].map(([f, r, g]) => { const o = c.createOscillator(), q = c.createGain(); o.type = f; q.gain.value = g; o.connect(q); q.connect(m.aus); o.start(); return { o, r }; });
     // Zündtakt: Rauschen wird im Rhythmus der Drehzahl gehackt
     m.n = c.createBufferSource(); m.n.buffer = this.braun; m.n.loop = true; m.takt = c.createGain(); m.takt.gain.value = 0.5; m.lfo = c.createOscillator(); m.lfo.type = 'sawtooth'; const lg = c.createGain(); lg.gain.value = 0.5; m.lfo.connect(lg); lg.connect(m.takt.gain); m.n.connect(m.takt); m.takt.connect(m.aus); m.n.start(); m.lfo.start();
@@ -87,5 +87,15 @@ export class Ton {
     }
   }
   motorenAus() { for (const [, m] of this.motoren) this.#motorStopp(m); this.motoren.clear(); }
-  #umgebung() { const c = this.c, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), l = c.createOscillator(), lg = c.createGain(); s.buffer = this.braun; s.loop = true; f.type = 'bandpass'; f.frequency.value = 340; f.Q.value = 0.5; g.gain.value = 0.05; l.frequency.value = 0.09; lg.gain.value = 0.025; l.connect(lg); lg.connect(g.gain); s.connect(f); f.connect(g); g.connect(this.welt); s.start(); l.start(); }
+  #umgebung() { const c = this.c, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), l = c.createOscillator(), lg = c.createGain(); s.buffer = this.braun; s.loop = true; f.type = 'bandpass'; f.frequency.value = 340; f.Q.value = 0.5; g.gain.value = 0.05; l.frequency.value = 0.09; lg.gain.value = 0.025; l.connect(lg); lg.connect(g.gain); s.connect(f); f.connect(g); g.connect(this.welt); s.start(); l.start();
+    // Regen: helles Rauschen und dumpfes Trommeln. Nacht: leises Zirpen
+    const quelle = (b, typ, hz, q) => { const n = c.createBufferSource(), k = c.createBiquadFilter(), v = c.createGain(); n.buffer = b; n.loop = true; k.type = typ; k.frequency.value = hz; k.Q.value = q; v.gain.value = 0; n.connect(k); k.connect(v); v.connect(this.welt); n.start(); return v; };
+    this.regenHell = quelle(this.rausch, 'highpass', 3200, 0.4); this.regenTief = quelle(this.rausch, 'bandpass', 620, 0.5);
+    const z = c.createOscillator(), za = c.createGain(), zg = c.createOscillator(), zt = c.createOscillator(); z.frequency.value = 4350; za.gain.value = 0; zg.type = 'square'; zg.frequency.value = 17; zt.type = 'square'; zt.frequency.value = 0.7; const a1 = c.createGain(), a2 = c.createGain(); a1.gain.value = a2.gain.value = 0.5; const g1 = c.createGain(), g2 = c.createGain(); g1.gain.value = g2.gain.value = 0.5; zg.connect(a1); a1.connect(g1.gain); zt.connect(a2); a2.connect(g2.gain); z.connect(g1); g1.connect(g2); g2.connect(za); za.connect(this.welt); for (const o of [z, zg, zt]) o.start(); this.zirpen = za;
+    this.wetter(this.lage || 'abend');
+  }
+  /** Klang der Umgebung je Wetter. */
+  wetter(id) { this.lage = id; if (!this.zirpen) return; const t = this.c.currentTime, setze = (g, v) => g.gain.setTargetAtTime(v, t, 0.6); setze(this.regenHell, id === 'regen' ? 0.055 : 0); setze(this.regenTief, id === 'regen' ? 0.07 : 0); setze(this.zirpen, id === 'nacht' ? 0.006 : 0); }
+  donner() { if (!this.an || this.lage !== 'regen') return; this.#zaehle(5); const t = this.c.currentTime; for (let i = 0; i < 4; i++) this.#rausch(this.welt, t + i * zufall(0.3, 0.7), zufall(1.8, 3.4), 190, 45, zufall(0.25, 0.6), 'lowpass', 0.5, this.braun); }
+  hupe(p) { if (!this.an) return; this.#zaehle(1); const { ein, t } = this.#ort(p, 40, 0.4); for (const f of [233, 294]) { this.#klang(ein, t, 0.35, f, f * 0.98, 0.35, 'sawtooth'); this.#klang(ein, t + 0.45, 0.7, f, f * 0.98, 0.35, 'sawtooth'); } }
 }

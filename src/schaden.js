@@ -1,7 +1,7 @@
 // Ballistik, Panzerung und Bauteilschaden. Alles hier rechnet im Koordinatensystem des getroffenen Fahrzeugs.
 import * as THREE from '../lib/three.module.min.js';
 import { koerperAusEbenen, grad, klemme, zufall } from './hilfen.js';
-import { SCHWERKRAFT as G, LUFTWIDERSTAND as K, DEFEKT_AB, TEIL_NAMEN } from './daten.js';
+import { SCHWERKRAFT as G, LUFTWIDERSTAND as K, DEFEKT_AB, teilName } from './daten.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
@@ -144,7 +144,7 @@ export function vorhersage(fz, start, richtung, laenge, durchschlag) {
     const farbe = p.abprall || p.verhaeltnis < 0.9 ? 'rot' : p.verhaeltnis > 1.1 ? 'gruen' : 'gelb';
     return { farbe, platte: b.platte.platte, wirksam: p.wirksam, winkel: p.winkel };
   }
-  return nurKette ? { farbe: 'gelb', platte: 'Kette', wirksam: 0 } : null;
+  return nurKette ? { farbe: 'gelb', platte: teilName(fz.typ, 'kette'), wirksam: 0 } : null;
 }
 
 // ---------------------------------------------------------------- Echter Treffer
@@ -178,7 +178,7 @@ export function trefferAuswerten(fz, granate, start, richtung, laenge) {
       if (erg.teile.some((x) => x.name === 'kette')) continue;
       if (!geschuetzt) teilSchaden('kette', zufall(0.4, 0.85) * Math.sqrt(typ.kaliber)); else erg.teile.push({ name: 'kette', defekt: false });
       fz.ketteSeite = b.seite; pen -= fz.typ.panzer.Kette;
-      erg.art = 'kette'; erg.platte = 'Kette';
+      erg.art = 'kette'; erg.platte = teilName(fz.typ, 'kette');
       if (pen <= 5) break;
       continue;
     }
@@ -222,11 +222,11 @@ export function trefferText(e) {
   if (e.explosion) return 'Munition getroffen – Zerstört';
   if (e.zerstoert) return 'Zerstört';
   if (e.geschuetzt) return 'Geschützt (gerade eingestiegen)';
-  const teil = (n) => TEIL_NAMEN[n] + ' getroffen';
+  const teil = (n) => teilName(e.ziel.typ, n) + ' getroffen';
   const defekt = e.teile.filter((t) => t.neu), beste = defekt[0] || e.teile[0];
   if (e.art === 'abprall') return 'Abgeprallt';
   if (e.art === 'gestoppt') return 'Nicht durchschlagen';
   if (e.art === 'rohr') return 'Kanone getroffen';
-  if (e.art === 'kette') return 'Kette getroffen';
+  if (e.art === 'kette') return teil('kette');
   return beste ? teil(beste.name) : 'Durchschlag';
 }

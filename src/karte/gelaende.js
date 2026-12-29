@@ -277,5 +277,6 @@ export class Gelaende {
     g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setIndex(I); g.computeVertexNormals();
     return new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true }));
   }
+  naesse(ja) { this.matFein.roughness = ja ? 0.62 : 0.97; for (const m of [this.matFein, this.matEinfach]) m.color.setScalar(ja ? 0.72 : 1); }
   grafik(einfach) { for (const k of this.kacheln) k.material = einfach ? this.matEinfach : this.matFein; }
 }

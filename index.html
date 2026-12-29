@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Kettenstahl</title>
-<meta name="claude:search" content="Kettenstahl ist ein taktisches 3D-Panzerspiel im Browser. Man fährt einen von drei erfundenen Panzern in 5-gegen-5-Gefechten gegen KI, nimmt eine Brücke ein und zielt auf schwache Panzerplatten. Mit Schießplatz-Tutorial, Abendlicht im Flusstal und orangen Akzenten. Auch gesucht als: Panzer-Shooter, Tank Game, Panzersimulation.">
+<meta name="claude:search" content="Kettenstahl ist ein taktisches 3D-Panzerspiel im Browser. Man fährt einen von vier erfundenen Panzern in 5-gegen-5-Gefechten gegen KI, nimmt eine Brücke ein oder begleitet einen Konvoi, auch bei Regen, Nebel und Nacht, und zielt auf schwache Panzerplatten. Mit Schießplatz-Tutorial, Abendlicht im Flusstal und orangen Akzenten. Auch gesucht als: Panzer-Shooter, Tank Game, Panzersimulation.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#17120e">
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -18,7 +18,7 @@
   <canvas id="zeichen"></canvas>
   <div id="stand">
     <div class="team wir"><b id="ticketWir">150</b><span>Glutwacht</span><i><u id="balkenWir"></u></i></div>
-    <div id="mitte"><b id="uhr">8:00</b><div id="punkt"><svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="20"/><circle id="punktRing" cx="24" cy="24" r="20" pathLength="100"/><path d="M8 30V22c4-7 8-7 16-7s12 0 16 7v8M12 30v-5M20 30v-8M28 30v-8M36 30v-5M7 22h34"/></svg><span id="punktText">Brücke neutral</span></div></div>
+    <div id="mitte"><b id="uhr">8:00</b><div id="punkt"><svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="20"/><circle id="punktRing" cx="24" cy="24" r="20" pathLength="100"/><path class="nurBruecke" d="M8 30V22c4-7 8-7 16-7s12 0 16 7v8M12 30v-5M20 30v-8M28 30v-8M36 30v-5M7 22h34"/><path class="nurKonvoi" d="M9 29V17h18v12zM27 21h6l5 5v3H27M15 32.5a2.5 2.5 0 1 0 .1 0M32 32.5a2.5 2.5 0 1 0 .1 0"/></svg><span id="punktText">Brücke neutral</span></div></div>
     <div class="team sie"><b id="ticketSie">150</b><span>Eiskontor</span><i><u id="balkenSie"></u></i></div>
   </div>
   <ol id="meldungen"></ol>
@@ -38,6 +38,7 @@
     <button id="tZoom" aria-label="Zielfernrohr"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 6 6M10.5 7.5v6M7.5 10.5h6"/></svg></button>
     <button id="tReparatur" aria-label="Reparieren"><svg viewBox="0 0 24 24"><path d="M20.5 6.5a5 5 0 0 1-6.6 5.9L6 20.3a2 2 0 0 1-2.8-2.8l7.9-7.9A5 5 0 0 1 17 3l-2.8 2.9.6 2.9 2.9.6z"/></svg></button>
     <button id="tBremse" aria-label="Handbremse"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/><path d="M4 5a10.5 10.5 0 0 0 0 14M20 5a10.5 10.5 0 0 1 0 14M12 9v3.5M12 15v.2"/></svg></button>
+    <button id="tLicht" aria-label="Scheinwerfer"><svg viewBox="0 0 24 24"><path d="M10 5.5C5.5 5.5 3 8.5 3 12s2.5 6.5 7 6.5zM14 7l7-2M14 12h7M14 17l7 2"/></svg></button>
     <button id="tPause" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
   </div>
 </div>
@@ -46,9 +47,11 @@
   <header><p>Fast-Shift_J Studios</p><h1>Kettenstahl</h1></header>
   <section id="wahl"><div class="karten" data-karten="menue"></div></section>
   <section id="start">
-    <div class="stufen" role="radiogroup" aria-label="Schwierigkeit"></div><p id="stufenText"></p>
+    <div class="stufen" id="modusWahl" role="radiogroup" aria-label="Spielart"></div>
+    <div class="stufen" id="wetterWahl" role="radiogroup" aria-label="Wetter"></div><p id="stufenText"></p>
+    <div class="stufen" id="stufenWahl" role="radiogroup" aria-label="Schwierigkeit"></div>
     <button class="gross" id="bGefecht">Gefecht starten</button>
-    <button id="bMehr">Mehrspieler</button>
+    <div class="reihe"><button id="bMehr">Mehrspieler</button><button id="bAuftraege">Aufträge</button></div>
     <div class="reihe"><button id="bPlatz">Schießplatz</button><button data-auf="einstellungen">Einstellungen</button><button data-auf="hilfe">Steuerung</button></div>
   </section>
 </main>
@@ -65,6 +68,8 @@
   <label for="eLink">Oder schick diesen Link<input id="eLink" type="text" readonly></label>
   <div class="reihe"><button id="bTeilen">Link teilen</button><button id="bKopieren">Link kopieren</button></div>
   <ul id="raumSpieler"></ul>
+  <div class="stufen" id="raumModus" role="radiogroup" aria-label="Spielart"></div>
+  <div class="stufen" id="raumWetter" role="radiogroup" aria-label="Wetter"></div>
   <div class="stufen" id="raumStufen" role="radiogroup" aria-label="Schwierigkeit"></div>
   <button class="gross" id="bLos">Gefecht starten</button><button id="bRaumZu">Raum schließen</button></div></section>
 
@@ -85,11 +90,18 @@
   <button class="gross" data-zu>Fertig</button></div></section>
 
 <section id="hilfe" class="schirm ueber" hidden><div class="tafel"><h2>Steuerung</h2>
-  <div class="spalten"><dl><div><dt>W A S D</dt><dd>Fahren, im Stand auf der Stelle drehen</dd></div><div><dt>Maus</dt><dd>Zielen, der Turm dreht nach</dd></div><div><dt>Linksklick</dt><dd>Schießen</dd></div><div><dt>Rechtsklick</dt><dd>Zielfernrohr, Mausrad ändert den Zoom</dd></div><div><dt>R</dt><dd>Reparieren, dabei stehen bleiben</dd></div><div><dt>Leertaste</dt><dd>Handbremse</dd></div><div><dt>Esc</dt><dd>Pause</dd></div></dl>
-  <ul class="fibel"><li class="gruen"><b>Grün</b> Schuss geht wahrscheinlich durch.</li><li class="gelb"><b>Gelb</b> Kann durchgehen oder abprallen.</li><li class="rot"><b>Rot</b> Platte zu dick oder Winkel zu flach.</li><li><b>Kreis</b> Dorthin zeigt die Kanone gerade. Seine Größe ist die Streuung.</li><li><b>Marken</b> Lege im Zielfernrohr die Marke der gemessenen Entfernung auf das Ziel.</li><li><b>Handy</b> Links Joystick zum Fahren, rechts wischen zum Zielen. Vom Schussknopf aus kannst du weiterzielen. Mit Tastatur am Tablet gehen beide zugleich: WASD fahren, wischen zielen, F schießen, Umschalt für das Zielfernrohr.</li></ul></div>
+  <div class="spalten"><dl><div><dt>W A S D</dt><dd>Fahren, im Stand auf der Stelle drehen</dd></div><div><dt>Maus</dt><dd>Zielen, der Turm dreht nach</dd></div><div><dt>Linksklick</dt><dd>Schießen</dd></div><div><dt>Rechtsklick</dt><dd>Zielfernrohr, Mausrad ändert den Zoom</dd></div><div><dt>R</dt><dd>Reparieren, dabei stehen bleiben</dd></div><div><dt>Leertaste</dt><dd>Handbremse</dd></div><div><dt>L</dt><dd>Scheinwerfer bei Nacht an und aus</dd></div><div><dt>Esc</dt><dd>Pause</dd></div></dl>
+  <ul class="fibel"><li class="gruen"><b>Grün</b> Schuss geht wahrscheinlich durch.</li><li class="gelb"><b>Gelb</b> Kann durchgehen oder abprallen.</li><li class="rot"><b>Rot</b> Platte zu dick oder Winkel zu flach.</li><li><b>Kreis</b> Dorthin zeigt die Kanone gerade. Seine Größe ist die Streuung.</li><li><b>Marken</b> Lege im Zielfernrohr die Marke der gemessenen Entfernung auf das Ziel.</li><li><b>Lauerbock</b> Hat keinen Drehturm. Im Stand dreht sich der ganze Panzer zum Ziel, mit der Handbremse bleibt er stehen.</li><li><b>Handy</b> Links Joystick zum Fahren, rechts wischen zum Zielen. Vom Schussknopf aus kannst du weiterzielen. Mit Tastatur am Tablet gehen beide zugleich: WASD fahren, wischen zielen, F schießen, Umschalt für das Zielfernrohr.</li></ul></div>
   <button class="gross" data-zu>Verstanden</button></div></section>
 
-<section id="ende" class="schirm" hidden><div class="tafel breit"><h2 id="endeTitel"></h2><p id="endeText"></p><div id="endeZahlen"></div><div class="scroll"><table><thead><tr><th>Panzerfahrer</th><th>Abschüsse</th><th>Verluste</th><th>Treffer</th><th>Schaden</th><th>Einnahme</th></tr></thead><tbody id="endeTabelle"></tbody></table></div><div class="reihe"><p id="endeWarten" class="leise" hidden>Der Gastgeber startet die nächste Runde.</p><button class="gross" id="bNochmal">Neue Runde</button><button id="bMenue">Hauptmenü</button></div></div></section>
+<section id="auftraege" class="schirm ueber" hidden><div class="tafel breit"><h2>Aufträge</h2>
+  <h3>Heute</h3><ul id="aTaeglich" class="liste"></ul>
+  <h3>Tarnmuster</h3><div id="aTarnung"></div>
+  <h3>Erfolge</h3><ul id="aErfolge" class="liste zwei"></ul>
+  <p class="leise">Jeden Tag gibt es drei neue Einsätze. Gezählt wird nur, wenn du allein spielst.</p>
+  <button class="gross" data-zu>Fertig</button></div></section>
+
+<section id="ende" class="schirm" hidden><div class="tafel breit"><h2 id="endeTitel"></h2><p id="endeText"></p><ul id="endeNeues" hidden></ul><div id="endeZahlen"></div><div class="scroll"><table><thead><tr><th>Panzerfahrer</th><th>Abschüsse</th><th>Verluste</th><th>Treffer</th><th>Schaden</th><th>Einnahme</th></tr></thead><tbody id="endeTabelle"></tbody></table></div><div class="reihe"><p id="endeWarten" class="leise" hidden>Der Gastgeber startet die nächste Runde.</p><button class="gross" id="bNochmal">Neue Runde</button><button id="bMenue">Hauptmenü</button></div></div></section>
 
 <div id="ladebild"><p>Fast-Shift_J Studios</p><h1>Kettenstahl</h1><i><u id="ladeBalken"></u></i><span id="ladeText">Spiel wird geladen</span></div>
 <noscript>Kettenstahl braucht JavaScript.</noscript>

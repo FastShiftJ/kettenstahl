@@ -2,6 +2,8 @@
 import * as THREE from '../lib/three.module.min.js';
 import { malTextur, wuerfel, zufall, klemme } from './hilfen.js';
 
+import { LUFT } from './karte/himmel.js';
+
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _n = new THREE.Vector3(), OBEN = new THREE.Vector3(0, 1, 0);
 
 function wolkenTextur() {
@@ -23,16 +25,16 @@ class Vorrat {
     this.ao = new THREE.InstancedBufferAttribute(this.o, 4).setUsage(THREE.DynamicDrawUsage); this.af = new THREE.InstancedBufferAttribute(this.f, 4).setUsage(THREE.DynamicDrawUsage); this.ad = new THREE.InstancedBufferAttribute(this.d, 2).setUsage(THREE.DynamicDrawUsage);
     g.setAttribute('ort', this.ao); g.setAttribute('farbe', this.af); g.setAttribute('dreh', this.ad); g.instanceCount = 0;
     this.netz = new THREE.Mesh(g, new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, blending: additiv ? THREE.AdditiveBlending : THREE.NormalBlending, uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), t: { value: textur } }, fog: true,
-      vertexShader: `attribute vec4 ort,farbe; attribute vec2 dreh; varying vec4 f; varying vec2 u; varying float hell;
+      transparent: true, depthWrite: false, blending: additiv ? THREE.AdditiveBlending : THREE.NormalBlending, uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), t: { value: textur }, hell: LUFT.hell }, fog: true,
+      vertexShader: `attribute vec4 ort,farbe; attribute vec2 dreh; varying vec4 f; varying vec2 u; varying float hl;
         #include <fog_pars_vertex>
-        void main(){ f=farbe; float c=cos(dreh.x),s=sin(dreh.x); vec2 p=mat2(c,s,-s,c)*position.xy; float q=dreh.y; u=(position.xy*.5+.5+vec2(mod(q,2.),floor(q/2.)))*.5; hell=.72+.4*(position.y*c+position.x*s)*.5+.14;
+        void main(){ f=farbe; float c=cos(dreh.x),s=sin(dreh.x); vec2 p=mat2(c,s,-s,c)*position.xy; float q=dreh.y; u=(position.xy*.5+.5+vec2(mod(q,2.),floor(q/2.)))*.5; hl=.72+.4*(position.y*c+position.x*s)*.5+.14;
           vec4 mvPosition=viewMatrix*vec4(ort.xyz,1.); mvPosition.xy+=p*ort.w; mvPosition.z+=min(ort.w*.5,-mvPosition.z*.3); gl_Position=projectionMatrix*mvPosition;
           #include <fog_vertex>
         }`,
-      fragmentShader: `uniform sampler2D t; varying vec4 f; varying vec2 u; varying float hell;
+      fragmentShader: `uniform sampler2D t; uniform vec3 hell; varying vec4 f; varying vec2 u; varying float hl;
         #include <fog_pars_fragment>
-        void main(){ vec4 c=texture2D(t,u); ${additiv ? 'gl_FragColor=vec4(f.rgb*c.a*f.a,1.);' : 'gl_FragColor=vec4(f.rgb*c.r*hell,c.a*f.a);'}
+        void main(){ vec4 c=texture2D(t,u); ${additiv ? 'gl_FragColor=vec4(f.rgb*c.a*f.a,1.);' : 'gl_FragColor=vec4(f.rgb*c.r*hl*hell,c.a*f.a);'}
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
           ${additiv ? '' : '#include <fog_fragment>'}
@@ -100,7 +102,7 @@ export class Effekte {
     for (let i = 0; i < 16 * m; i++) { const v = zufall(2, 9) * k; this.puff(p.x, p.y, p.z, { v: [n.x * v + zufall(-2.4, 2.4), n.y * v + zufall(0, 2.5), n.z * v + zufall(-2.4, 2.4)], g0: 0.3, g1: zufall(1.2, 3) * k, dauer: zufall(0.8, nass ? 1.2 : 2.8), f, a: 0.55, ein: 0.05, zug: 2.4, auf: nass ? -5 : -0.2 }); }
     for (let i = 0; i < 9 * m; i++) this.brocken(p, _v.copy(n).multiplyScalar(zufall(3, 11)).add(_w.set(zufall(-4, 4), zufall(1, 5), zufall(-4, 4))), zufall(0.4, 1.3) * k);
     if (stein) for (let i = 0; i < 10; i++) this.funke(p, _v.copy(n).multiplyScalar(zufall(3, 12)).add(_w.set(zufall(-6, 6), zufall(-2, 6), zufall(-6, 6))), 0.3);
-    if (art === 'boden') this.krater(p, n, zufall(0.8, 1.2) * k);
+    if (art === 'boden') this.krater(p, n, zufall(0.8, 1.2) * k); else if (stein && art !== 'dach') this.krater(p, n, zufall(0.45, 0.62) * k); // Einschussloch in der Wand
   }
   abpraller(p, r) { for (let i = 0; i < 46 * Math.max(0.5, this.menge); i++) this.funke(p, _v.copy(r).multiplyScalar(zufall(8, 34)).add(_w.set(zufall(-7, 7), zufall(-3, 9), zufall(-7, 7))), zufall(0.2, 0.75), [1.6, 1, 0.45]); this.puff(p.x, p.y, p.z, { g0: 0.3, g1: 1.1, dauer: 0.1, f: [2.4, 1.7, 0.8], a: 0.9, glut: true }); for (let i = 0; i < 3; i++) this.puff(p.x, p.y, p.z, { v: [r.x * 3, 1, r.z * 3], g0: 0.2, g1: 1, dauer: 0.8, f: [0.55, 0.5, 0.46], a: 0.3 }); this.blitz(p, 90); }
   einschlagPanzer(p, n, durch) {

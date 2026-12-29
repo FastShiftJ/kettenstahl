@@ -1,6 +1,7 @@
 // Bäume, Zäune, Heuballen und Gras. Bäume und Zäune fallen um, wenn ein Panzer darüberfährt.
 import * as THREE from '../../lib/three.module.min.js';
 import { Baukasten, wuerfel, rauschen, klemme, weich } from '../hilfen.js';
+import { LUFT } from './himmel.js';
 import { GROESSE, HALB, N, WAELDER, FELDER, BRUECKE, flussX } from './gelaende.js';
 
 function nadelbaum(saat) {
@@ -199,10 +200,10 @@ export class Natur {
     }
     for (let i = 0; i < anzahl; i++) O.push(r() * weite * 2, r() * weite * 2, 0.55 + r() * 0.75, r());
     g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('hoch', new THREE.Float32BufferAttribute(H, 1)); g.setAttribute('ort', new THREE.InstancedBufferAttribute(new Float32Array(O), 4)); g.instanceCount = anzahl;
-    this.grasU = { mitte: { value: new THREE.Vector2() }, weite: { value: weite }, H: { value: this.hoehenTextur }, M: { value: this.grasMaske }, F: { value: G.farbe }, zeit: this.zeit };
+    this.grasU = { mitte: { value: new THREE.Vector2() }, weite: { value: weite }, H: { value: this.hoehenTextur }, M: { value: this.grasMaske }, F: { value: G.farbe }, zeit: this.zeit, hell: LUFT.hell, lampeOrt: LUFT.lampeOrt, lampeRicht: LUFT.lampeRicht, lampeKraft: LUFT.lampeKraft };
     const mat = new THREE.ShaderMaterial({
       side: THREE.DoubleSide, uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...this.grasU }, fog: true,
-      vertexShader: `attribute float hoch; attribute vec4 ort; uniform vec2 mitte; uniform float weite,zeit; uniform highp sampler2D H; uniform sampler2D M,F; varying vec3 f;
+      vertexShader: `attribute float hoch; attribute vec4 ort; uniform vec2 mitte; uniform vec3 hell,lampeOrt,lampeRicht; uniform float weite,zeit,lampeKraft; uniform highp sampler2D H; uniform sampler2D M,F; varying vec3 f;
         #include <fog_pars_vertex>
         float hh(vec2 p){ vec2 u=clamp((p+${HALB}.)/2.5,0.,${N - 2}.); ivec2 i=ivec2(u); vec2 a=u-vec2(i); float q=texelFetch(H,i,0).r,r=texelFetch(H,i+ivec2(1,0),0).r,s=texelFetch(H,i+ivec2(0,1),0).r,t=texelFetch(H,i+ivec2(1,1),0).r;
           return a.x+a.y<=1.? q+(r-q)*a.x+(s-q)*a.y : t+(s-t)*(1.-a.x)+(r-t)*(1.-a.y); }
@@ -211,6 +212,7 @@ export class Natur {
           s*=mix(1.,.62,m.g); vec3 p=position*vec3(1.6,.72,1.6)*s; float wi=sin(zeit*1.7+w.x*.21+w.y*.16)+.5*sin(zeit*3.9+w.x*.7); p.xz+=hoch*hoch*wi*.055*s;
           vec3 pos=vec3(w.x+p.x,hh(w)+p.y,w.y+p.z);
           vec3 c=texture2D(F,uv).rgb; f=c*mix(vec3(.6),mix(vec3(1.75,1.6,1.15),vec3(1.9,1.65,1.1),ort.w),hoch)*vec3(1.35,1.1,.8);
+          vec3 zl=pos-lampeOrt; float ll=length(zl); f*=hell+vec3(1.,.88,.68)*lampeKraft*smoothstep(.9,.985,dot(zl/ll,lampeRicht))*1.7/(1.+ll*ll*.0035);
           vec4 mvPosition=viewMatrix*vec4(pos,1.); gl_Position=projectionMatrix*mvPosition;
           #include <fog_vertex>
         }`,

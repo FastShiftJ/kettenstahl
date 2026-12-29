@@ -5,7 +5,7 @@ import { Kettenantrieb } from './kettenantrieb.js';
 import { panzerKoerper } from '../schaden.js';
 import { klemme, naehere, winkel, grad, gauss } from '../hilfen.js';
 
-const _i = new THREE.Matrix4(), _v = new THREE.Vector3(), _w = new THREE.Vector3(), _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), EINS = new THREE.Vector3(1, 1, 1), HOCH = new THREE.Vector3(0, 1, 0), QUER = new THREE.Vector3(1, 0, 0);
+const _i = new THREE.Matrix4(), _v = new THREE.Vector3(), _w = new THREE.Vector3(), _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), EINS = new THREE.Vector3(1, 1, 1), HOCH = new THREE.Vector3(0, 1, 0), QUER = new THREE.Vector3(1, 0, 0);
 const koerperSpeicher = {};
 
 export class Panzer extends Fahrzeug {
@@ -24,8 +24,9 @@ export class Panzer extends Fahrzeug {
     const t = this.typ, a = this.antrieb;
     _v.set(this.pos.x, this.pos.y + a.hub, this.pos.z);
     this.mWanne.compose(_v, this.quat, EINS);
-    this.mTurm.multiplyMatrices(this.mWanne, _m.compose(_v.set(0, t.turmForm.y, t.turmForm.z), _q.setFromAxisAngle(HOCH, this.turmWinkel), EINS));
-    this.mRohr.multiplyMatrices(this.mTurm, _m.compose(_v.set(0, t.rohr.y, t.rohr.z), _q.setFromAxisAngle(QUER, -this.rohrWinkel), EINS));
+    this.mTurm.multiplyMatrices(this.mWanne, _m.compose(_v.set(0, t.turmForm.y, t.turmForm.z), _q.setFromAxisAngle(HOCH, t.kasematte ? 0 : this.turmWinkel), EINS));
+    _q.setFromAxisAngle(QUER, -this.rohrWinkel); if (t.kasematte) _q.premultiply(_q2.setFromAxisAngle(HOCH, this.turmWinkel)); // ohne Drehturm schwenkt nur das Rohr
+    this.mRohr.multiplyMatrices(this.mTurm, _m.compose(_v.set(0, t.rohr.y, t.rohr.z), _q, EINS));
   }
   /** Drehpunkt der Kanone, Mündung und Rohrrichtung in Weltkoordinaten. */
   lager(aus = new THREE.Vector3()) { return aus.setFromMatrixPosition(this.mRohr); }
@@ -34,19 +35,19 @@ export class Panzer extends Fahrzeug {
   augpunkt(aus = new THREE.Vector3()) { return aus.set(0, this.typ.turmForm.h + 0.35, 0.2).applyMatrix4(this.mTurm); }
 
   waffenSchritt(dt) {
-    const t = this.typ, e = this.eingabe;
+    const t = this.typ, e = this.eingabe; if (t.unbewaffnet) { e.feuern = false; return; }
     // Gewünschte Richtung ins Turmkoordinatensystem der Wanne umrechnen
-    _v.set(0, t.turmForm.y + t.rohr.y, t.turmForm.z).applyMatrix4(this.mWanne); _w.copy(e.ziel).sub(_v);
+    _v.set(0, t.turmForm.y + t.rohr.y, t.turmForm.z + (t.kasematte ? t.rohr.z : 0)).applyMatrix4(this.mWanne); _w.copy(e.ziel).sub(_v);
     if (_w.lengthSq() > 1) {
       _w.normalize().transformDirection(_i.copy(this.mWanne).invert());
-      const soll = Math.atan2(_w.x, _w.z), hoch = klemme(Math.asin(klemme(_w.y, -1, 1)), grad(t.rohrMin), grad(t.rohrMax));
+      const ziel = Math.atan2(_w.x, _w.z), soll = t.kasematte ? klemme(ziel, -grad(t.turmWeite), grad(t.turmWeite)) : ziel, hoch = klemme(Math.asin(klemme(_w.y, -1, 1)), grad(t.rohrMin), grad(t.rohrMax));
       const lahm = this.defekt('turm') ? 0.18 : 1, max = grad(t.turm) * lahm, diff = winkel(soll - this.turmWinkel);
       // Turm läuft an und bremst vor dem Ziel ab
       const vSoll = Math.sign(diff) * Math.min(max, Math.sqrt(2 * max * 3.2 * Math.abs(diff)), Math.abs(diff) / Math.max(dt, 1e-3));
       this.turmTempo = naehere(this.turmTempo, vSoll, max * 5 * dt);
       if (Math.abs(diff) < 0.0006) { this.turmWinkel = winkel(soll); this.turmTempo = 0; } else this.turmWinkel = winkel(this.turmWinkel + klemme(this.turmTempo * dt, -Math.abs(diff), Math.abs(diff)));
       this.rohrWinkel = naehere(this.rohrWinkel, hoch, grad(t.rohrTempo) * lahm * dt);
-      this.zielFehler = Math.hypot(winkel(soll - this.turmWinkel), hoch - this.rohrWinkel);
+      this.zielFehler = Math.hypot(winkel(ziel - this.turmWinkel), hoch - this.rohrWinkel);
     }
     // Streuung wächst beim Fahren und Drehen und beruhigt sich im Stand
     const stoer = klemme(Math.abs(this.tempo) / t.tempo * 2.2 + Math.abs(this.antrieb.dreh) * 0.9 + Math.abs(this.turmTempo) * 0.55, 0, 3.2);
@@ -57,6 +58,12 @@ export class Panzer extends Fahrzeug {
     this.lageRechnen();
     if (e.feuern && this.bereit) this.feuern();
     e.feuern = false;
+  }
+
+  /** Ohne Drehturm: Lenkung, mit der die Wanne dem Ziel folgt. Null, solange das Rohr allein hinkommt. */
+  nachdrehen(genau = 0.75) {
+    const z = this.eingabe.ziel, a = winkel(Math.atan2(z.x - this.pos.x, z.z - this.pos.z) - this.kurs), grenze = grad(this.typ.turmWeite);
+    this.dreht = Math.abs(a) > grenze * (this.dreht ? 0.15 : genau); return this.dreht ? klemme(-a * 3.2, -1, 1) : 0;
   }
 
   feuern() {

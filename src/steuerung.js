@@ -15,7 +15,7 @@ export class Steuerung {
       if (e.repeat) return; this.tasten.add(e.code);
       if (e.code === 'Escape' || e.code === 'KeyP') this.ruf.pause?.();
       if (!this.aktiv) { this.ruf.menuTaste?.(e); return; }
-      if (e.code === 'KeyR') this.ruf.reparieren?.(); if (e.code === 'ShiftLeft') this.ruf.zoom?.(); if (e.code === 'KeyF') this.schuss = true;
+      if (e.code === 'KeyR') this.ruf.reparieren?.(); if (e.code === 'ShiftLeft') this.ruf.zoom?.(); if (e.code === 'KeyF') this.schuss = true; if (e.code === 'KeyL') this.ruf.licht?.();
     });
     addEventListener('keyup', (e) => this.tasten.delete(e.code)); addEventListener('blur', () => { this.tasten.clear(); this.halten = false; });
     leinwand.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -56,7 +56,7 @@ export class Steuerung {
     // Die Spielfläche selbst nimmt Finger ebenfalls an, damit schon die erste Berührung nach der Maus zählt
     for (const el of [wisch, document.getElementById('tFeuer'), this.el]) { el.addEventListener('pointerdown', el === this.el ? (e) => { if (this.aktiv && e.pointerType === 'touch') wStart(e); } : wStart); el.addEventListener('pointermove', wZug); el.addEventListener('pointerup', wEnde); el.addEventListener('pointercancel', wEnde); }
     const knopf = (id, tun, ende) => { const k = document.getElementById(id); k.addEventListener('pointerdown', (e) => { e.preventDefault(); this.ruf.wach?.(); tun(); }); if (ende) for (const n of ['pointerup', 'pointercancel']) k.addEventListener(n, ende); };
-    knopf('tFeuer', () => { this.schuss = this.halten = true; }, () => (this.halten = false)); knopf('tZoom', () => this.ruf.zoom?.()); knopf('tReparatur', () => this.ruf.reparieren?.()); knopf('tBremse', () => (this.handbremse = true), () => (this.handbremse = false)); knopf('tPause', () => this.ruf.pause?.());
+    knopf('tFeuer', () => { this.schuss = this.halten = true; }, () => (this.halten = false)); knopf('tZoom', () => this.ruf.zoom?.()); knopf('tReparatur', () => this.ruf.reparieren?.()); knopf('tLicht', () => this.ruf.licht?.()); knopf('tBremse', () => (this.handbremse = true), () => (this.handbremse = false)); knopf('tPause', () => this.ruf.pause?.());
   }
 
   /** Fahrbefehle des aktuellen Bildes. */

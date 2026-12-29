@@ -6,6 +6,17 @@ Taktisches 3D-Panzerspiel im Browser von Fast-Shift_J Studios. Alle Panzer, Frak
 
 Das Spiel läuft direkt im Browser, ohne Installation. Der Einzelspieler geht auf jedem Webserver, auch auf GitHub Pages. Der Mehrspieler braucht Cloudflare Workers.
 
+### Spielarten
+
+- **Brücke:** 5 gegen 5 um den Punkt in der Mitte.
+- **Konvoi:** Vier Lastwagen fahren durch das Tal. Mindestens zwei müssen ankommen. Ohne Begleitung in der Nähe bleiben sie stehen.
+
+Dazu gibt es vier Wetter: Abend, Regen, Nebel und Nacht. Sie ändern Sicht, Haftung und was die KI sieht.
+
+### Aufträge
+
+Jeden Tag drei Einsätze, dazu Erfolge, die Tarnmuster freischalten. Der Stand liegt nur im Browser (`kettenstahl-fortschritt`) und zählt nur im Einzelspieler.
+
 ## Mehrspieler
 
 Bis zu 4 Spieler fahren gemeinsam für die Glutwacht. Freie Plätze übernimmt die KI, auch wenn jemand mitten im Gefecht geht.
@@ -67,6 +78,7 @@ Danach `http://localhost:8000` öffnen. So läuft der Einzelspieler ohne Bauschr
 | Rechtsklick, Mausrad, Umschalt | Zielfernrohr, Zoom |
 | R | Reparieren |
 | Leertaste | Handbremse |
+| L | Scheinwerfer bei Nacht |
 | Esc | Pause |
 
 ### Touch
@@ -90,6 +102,7 @@ Die Grafikstufe steht auf „Automatisch“: Das Spiel startet passend zum Gerä
 | `src/fahrzeuge/kettenantrieb.js` | Fahrphysik für Kettenfahrzeuge |
 | `src/fahrzeuge/panzer.js`, `modell.js` | Turm und Kanone, sichtbares Modell |
 | `src/schaden.js` | Flugbahn, Auftreffwinkel, Durchschlag, Bauteile |
+| `src/konvoi.js`, `src/fortschritt.js` | Spielart Konvoi; Einsätze, Erfolge und Tarnmuster |
 | `src/ki.js`, `src/navigation.js` | Verhalten und Wegsuche der KI |
 | `src/karte.js`, `src/karte/` | Gelände, Bauten, Natur, Himmel |
 | `src/steuerung.js`, `src/kamera.js` | Eingaben und Kamera |

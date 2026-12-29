@@ -1,20 +1,26 @@
 // Sichtbare Panzermodelle. Die Grundform entsteht aus denselben Platten, gegen die Granaten gerechnet werden.
 import * as THREE from '../../lib/three.module.min.js';
 import { Baukasten, malTextur, rauschenKachel, wuerfel, grad } from '../hilfen.js';
-import { TEAMS, PANZER } from '../daten.js';
+import { TEAMS, TARNUNG } from '../daten.js';
 import { panzerKoerper } from '../schaden.js';
 
 const STAHL = 0x4a4742, GUMMI = 0x1f1d1b, DUNKEL = 0x35322d, HOLZ = 0x8a6a48, PLANE = 0x8c8264;
 const speicher = {};
 
-function lackTextur(team) {
-  const [a, b, c] = TEAMS[team].lack.map((f) => [1, 3, 5].map((i) => parseInt(f.slice(i, i + 2), 16) / 255)), r = wuerfel(team * 7 + 3), mach = (relief) => malTextur(512, 512, (g, w, h) => {
+/** Muster der Lackierung: 0, 1 oder 2 für jeden Bildpunkt, nahtlos auf 512 Punkten. */
+const MUSTER = {
+  splitter: (i, j) => { const a = ((i + j) % 512) >> 6, b = (((i - j + 1024) % 512) * 6 / 512) | 0; return [0, 1, 0, 2, 1, 0, 2][(a * 5 + b * 3 + ((a * b) % 4)) % 7]; },
+  streifen: (i, j, o) => { const s = Math.sin(((j + rauschenKachel(i / 64 + o, j / 64, 8) * 110) / 512) * Math.PI * 14); return s > 0.45 ? 1 : s < -0.62 ? 2 : 0; },
+  raster: (i, j, o) => { i = (i >> 4) << 4; j = (j >> 4) << 4; const f = rauschenKachel(i / 64 + o, j / 64, 8) * 0.55 + rauschenKachel(i / 16, j / 16 + o, 32) * 0.45; return f > 0.6 ? 1 : f < 0.36 ? 2 : 0; },
+};
+function lackTextur(farben, muster, team) {
+  const M = MUSTER[muster], [a, b, c] = farben.map((f) => [1, 3, 5].map((i) => parseInt(f.slice(i, i + 2), 16) / 255)), r = wuerfel(team * 7 + 3), mach = (relief) => malTextur(512, 512, (g, w, h) => {
     const d = g.createImageData(w, h), o = team * 31;
     for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
       const p = (j * w + i) * 4, f1 = rauschenKachel(i / 64 + o, j / 64, 8) * 0.7 + rauschenKachel(i / 22, j / 22 + o, 512 / 22 | 0) * 0.3, f2 = rauschenKachel(i / 85.33 + 3, j / 85.33 + o, 6) * 0.75 + rauschenKachel(i / 16, j / 16, 32) * 0.25;
       const fein = rauschenKachel(i / 4, j / 4, 128), korn = r();
       if (relief) { const v = 128 + (fein - 0.5) * 70 + (korn - 0.5) * 30; d.data[p] = d.data[p + 1] = d.data[p + 2] = v; } else {
-        const k = f1 > 0.56 ? b : f2 > 0.6 ? c : a, schmutz = Math.max(0, rauschenKachel(i / 32, j / 32, 16) * 0.6 + fein * 0.5 - 0.55) * 1.5, t = 0.93 + korn * 0.12;
+        const m = M ? M(i, j, o) : f1 > 0.56 ? 1 : f2 > 0.6 ? 2 : 0, k = m === 1 ? b : m === 2 ? c : a, schmutz = Math.max(0, rauschenKachel(i / 32, j / 32, 16) * 0.6 + fein * 0.5 - 0.55) * 1.5, t = 0.93 + korn * 0.12;
         d.data[p] = (k[0] * (1 - schmutz) + 0.36 * schmutz) * 255 * t; d.data[p + 1] = (k[1] * (1 - schmutz) + 0.29 * schmutz) * 255 * t; d.data[p + 2] = (k[2] * (1 - schmutz) + 0.21 * schmutz) * 255 * t;
       }
       d.data[p + 3] = 255;
@@ -120,41 +126,113 @@ const bauplaene = {
     t.kasten(2.4, 0.5, 0.4, 0, 0.45, -2.3, 0xcfc7b6, { fase: 0.06 }); t.rohr(0.012, 0.02, 2.8, 1.1, 2.3, -1.8, DUNKEL, { seiten: 4 }); t.rohr(0.012, 0.02, 2.2, -1.1, 2.0, -1.8, DUNKEL, { seiten: 4 });
     const l = T.rohr.l; r.rohr(0.125, 0.16, l - 0.7, 0, 0, l / 2 - 0.1, HELL, { achse: 'z', seiten: 14 }); r.rohr(0.2, 0.23, 1.0, 0, 0, 0.8, WEISS, { achse: 'z', seiten: 14 }); r.kasten(0.52, 0.34, 0.24, 0, 0, l - 0.55, STAHL, { fase: 0.04 }); r.kasten(0.46, 0.3, 0.2, 0, 0, l - 0.18, STAHL, { fase: 0.04 }); r.rohr(0.13, 0.13, 0.8, 0, 0, l - 0.4, STAHL, { achse: 'z', seiten: 12 });
   },
+  /** Lauerbock: flacher Keil ohne Drehturm, langes Rohr mit Mündungsbremse direkt aus der Front. */
+  jaeger(w, t, r, T, K) {
+    w.koerper(K.unten, 0xb5b0a6, 0.025); w.koerper(K.oben, WEISS, 0.045);
+    for (const s of [1, -1]) {
+      w.kasten(0.6, 0.06, 5.5, s * 1.34, 1.05, -0.1, HELL); w.kasten(0.6, 0.05, 0.6, s * 1.34, 0.93, 2.95, HELL, { rx: 0.42 });
+      for (let i = 0; i < 5; i++) w.kasten(0.05, 0.44, 0.98, s * 1.66, 0.86, 2.0 - i * 1.02, i % 2 ? HELL : 0xd3ccbc, { fase: 0.015 });
+      w.rohr(0.1, 0.1, 0.12, s * 1.08, 1.16, 2.72, 0xfff1cf, { achse: 'z', seiten: 12 }); w.rohr(0.13, 0.12, 0.16, s * 1.08, 1.16, 2.63, DUNKEL, { achse: 'z', seiten: 12 });
+      w.rohr(0.11, 0.11, 0.8, s * 0.7, 1.12, -3.12, STAHL, { achse: 'x', seiten: 10 }); w.kasten(0.06, 0.18, 0.2, s * 0.55, 0.78, 3.0, STAHL);
+      w.rohr(0.2, 0.2, 1.1, s * 1.32, 1.28, -2.3, 0xcfc7b6, { achse: 'z', seiten: 12 }); // Zusatztanks
+    }
+    for (let i = 0; i < 7; i++) w.kasten(1.7, 0.05, 0.08, 0, 1.34, -2.3 - i * 0.12, DUNKEL);
+    for (let i = 0; i < 6; i++) w.kasten(0.24, 0.1, 0.3, -0.75 + i * 0.3, 1.02, 3.08, STAHL, { rx: -0.9, fase: 0.02 });
+    t.koerper(K.turm, WEISS, 0.045);
+    t.rohr(0.3, 0.33, 0.12, -0.55, 0.66, -0.6, HELL, { seiten: 16 }); for (let i = 0; i < 5; i++) { const a = (i / 5) * 6.283; t.kasten(0.14, 0.08, 0.05, -0.55 + Math.sin(a) * 0.3, 0.69, -0.6 + Math.cos(a) * 0.3, 0x232c33, { ry: a }); }
+    t.kasten(0.5, 0.06, 0.55, 0.45, 0.65, -0.75, HELL, { fase: 0.02 }); t.kasten(0.22, 0.2, 0.3, 0.42, 0.72, 0.05, HELL, { fase: 0.03 }); t.kasten(0.15, 0.1, 0.02, 0.42, 0.74, 0.21, 0x7fb4c9);
+    for (const s of [1, -1]) { t.kasten(0.05, 0.3, 1.5, s * 1.3, 0.3, -0.5, HELL, { rz: s * 0.42, fase: 0.015 }); t.rohr(0.045, 0.045, 1.4, s * 0.95, 0.66, -0.9, HOLZ, { achse: 'z', seiten: 6 }); }
+    t.kasten(1.5, 0.3, 0.4, 0, 0.32, -1.72, PLANE, { fase: 0.07 }); t.rohr(0.01, 0.016, 2.2, 0.95, 1.6, -1.3, DUNKEL, { seiten: 4 });
+    const l = T.rohr.l; r.kasten(0.95, 0.42, 0.5, 0, 0, -0.05, HELL, { fase: 0.12 }); r.rohr(0.17, 0.25, 0.7, 0, 0, 0.45, WEISS, { achse: 'z', seiten: 14 }); r.rohr(0.085, 0.115, l - 0.7, 0, 0, l / 2, HELL, { achse: 'z', seiten: 14 });
+    r.rohr(0.15, 0.13, 0.5, 0, 0, l - 0.25, STAHL, { achse: 'z', seiten: 14 }); for (const z of [0.36, 0.14]) r.kasten(0.4, 0.13, 0.1, 0, 0, l - z, STAHL, { fase: 0.02 });
+  },
+  /** Lastwagen: Rahmen, kurze Kabine, Pritsche mit Plane über Bögen. */
+  laster(w, t, r, T, K) {
+    w.koerper(K.unten, 0x8f8a80, 0.02); w.kasten(2.3, 0.14, 4.35, 0, 1.12, -1.08, 0xc4bca9, { fase: 0.02 }); w.kasten(1.5, 0.3, 1.9, 0, 1.0, 2.1, 0xa59e90);
+    w.kasten(2.4, 0.26, 0.18, 0, 0.78, 3.3, STAHL, { fase: 0.04 });
+    for (const s of [1, -1]) {
+      w.kasten(0.42, 0.07, 1.25, s * 1.02, 1.12, 2.1, HELL); w.kasten(0.42, 0.06, 0.4, s * 1.02, 1.0, 2.78, HELL, { rx: 0.6 }); w.kasten(0.42, 0.06, 0.4, s * 1.02, 1.0, 1.42, HELL, { rx: -0.6 });
+      w.rohr(0.13, 0.13, 0.08, s * 0.9, 1.02, 3.26, 0xfff1cf, { achse: 'z', seiten: 12 }); w.kasten(0.3, 0.36, 0.8, s * 0.95, 0.82, 0.2, STAHL, { fase: 0.04 }); w.kasten(0.05, 0.34, 0.4, s * 1.05, 0.7, -3.25, GUMMI);
+    }
+    // Kabine
+    t.kasten(2.0, 0.62, 1.55, 0, 0.32, 2.2, WEISS, { fase: 0.08 }); t.kasten(1.86, 0.62, 1.2, 0, 0.9, 2.0, WEISS, { fase: 0.1 }); t.kasten(1.6, 0.42, 0.04, 0, 0.92, 2.6, 0x26323a); t.kasten(0.06, 0.42, 0.06, 0, 0.92, 2.62, HELL);
+    for (const s of [1, -1]) { t.kasten(0.04, 0.38, 0.7, s * 0.93, 0.92, 2.05, 0x26323a); t.kasten(0.06, 0.3, 0.2, s * 1.14, 0.85, 2.65, DUNKEL); }
+    t.kasten(1.2, 0.34, 0.05, 0, 0.26, 2.99, DUNKEL); for (let i = 0; i < 4; i++) t.kasten(1.2, 0.03, 0.03, 0, 0.14 + i * 0.08, 3.02, HELL);
+    // Pritsche und Plane
+    for (const s of [1, -1]) t.kasten(0.07, 0.46, 4.3, s * 1.14, 0.24, -1.08, HELL); t.kasten(2.3, 0.46, 0.07, 0, 0.24, -3.22, HELL); t.kasten(2.3, 0.46, 0.07, 0, 0.24, 1.06, HELL);
+    for (let i = 0; i < 4; i++) { const z = 0.52 - i * 1.07, k = i % 2 ? 0xffffff : 0xeae4d6; t.kasten(2.2, 0.72, 1.06, 0, 0.8, z, k === 0xffffff ? 0xb9ae8c : 0xaea382, { fase: 0.05 }); t.kasten(1.8, 0.26, 1.06, 0, 1.26, z, 0xb4a987, { fase: 0.12 }); }
+    for (let i = 0; i < 5; i++) t.kasten(2.26, 0.05, 0.05, 0, 1.12, 1.05 - i * 1.07, DUNKEL);
+  },
 };
+
+/** Räder statt Ketten: dieselbe Fläche, damit das Trefferbild stimmt. */
+function raederGeometrie(L, x) { const k = new Baukasten(); for (const z of L.achsen) k.rohr(L.r, L.r, L.breite, x, L.r + 0.02, z, GUMMI, { achse: 'x', seiten: 18 }); return k.bauen(); }
 
 function teile(typ) {
   if (speicher[typ.id]) return speicher[typ.id];
   const w = new Baukasten(0.28), t = new Baukasten(0.28), r = new Baukasten(0.28), K = panzerKoerper(typ);
   bauplaene[typ.id](w, t, r, typ, K); r.koerper(K.blende, WEISS, 0.03); r.rohr(typ.rohr.r * 0.72, typ.rohr.r * 0.72, 0.03, 0, 0, typ.rohr.l + 0.01, 0x050505, { achse: 'z', seiten: 10 });
   const L = typ.laufwerk;
-  return (speicher[typ.id] = { wanne: w.bauen(), turm: t.bauen(), rohr: r.bauen(), rad: radGeometrie(L), ketteL: kettenGeometrie(L, L.x), ketteR: kettenGeometrie(L, -L.x), K });
+  return (speicher[typ.id] = { wanne: w.bauen(), turm: t.bauen(), rohr: r.bauen(), rad: radGeometrie(L), ketteL: (typ.raeder ? raederGeometrie : kettenGeometrie)(L, L.x), ketteR: (typ.raeder ? raederGeometrie : kettenGeometrie)(L, -L.x), K });
 }
 export const modellTeile = teile;
 
 let mats = null;
 function materialien() {
   if (mats) return mats;
-  mats = { team: TEAMS.map((_, i) => { const t = lackTextur(i); return new THREE.MeshStandardMaterial({ map: t.map, bumpMap: t.bump, bumpScale: 0.6, vertexColors: true, color: new THREE.Color(1.35, 1.32, 1.26), roughness: 0.68, metalness: 0.28, envMapIntensity: 1.0 }); }),
-    rad: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.2, color: 0x9a8f78 }), wrack: new THREE.MeshStandardMaterial({ color: 0x1d1916, vertexColors: true, roughness: 1, metalness: 0.1, envMapIntensity: 0.3 }), kette: kettenTextur() };
+  mats = { rad: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.2, color: 0x9a8f78 }), wrack: new THREE.MeshStandardMaterial({ color: 0x1d1916, vertexColors: true, roughness: 1, metalness: 0.1, envMapIntensity: 0.3 }), kette: kettenTextur() };
   mats.radTeam = TEAMS.map((t) => { const m = mats.rad.clone(); m.color.set(t.lack[0]).multiplyScalar(1.15); return m; });
   return mats;
+}
+
+/** Lack je Team und Tarnmuster. Muster entstehen erst, wenn sie gebraucht werden. */
+const lacke = new Map(); let nass = false;
+function lack(team, tarn) {
+  const T = team === 0 && tarn !== 'werk' && Object.hasOwn(TARNUNG, tarn || '') ? TARNUNG[tarn] : null, id = T ? T.id : team; if (lacke.has(id)) return lacke.get(id);
+  const t = lackTextur(T ? T.farben : TEAMS[team].lack, T?.muster, team), m = new THREE.MeshStandardMaterial({ map: t.map, bumpMap: t.bump, bumpScale: 0.6, vertexColors: true, color: new THREE.Color(1.35, 1.32, 1.26), roughness: nass ? 0.36 : 0.68, metalness: 0.28, envMapIntensity: 1.0 }); lacke.set(id, m); return m;
+}
+/** Im Regen glänzt der Lack. */
+export function lackNass(ja) { nass = ja; for (const m of lacke.values()) m.roughness = ja ? 0.36 : 0.68; }
+
+/** Lichtkegel und Leuchtpunkte der Scheinwerfer, als eine einzige Fläche. */
+let kegelMat = null;
+function lampenGeometrie(typ) {
+  const W = typ.wanne, P = [], A = [], x = W.xO * 0.64, y = W.yM + 0.14, z = W.zB + 0.03, l = 24, r = 3.4, n = 14, drei = (...v) => { for (const [a, b, c, h] of v) { P.push(a, b, c); A.push(h); } };
+  for (const s of [1, -1]) for (let i = 0; i < n; i++) {
+    const a = (i / n) * 6.2832, b = ((i + 1) / n) * 6.2832, e = (w, R, t, h) => [s * x + Math.cos(w) * R + s * t * 0.5, y + Math.sin(w) * R - t * 1.5, z + t * l, h];
+    drei(e(a, 0.12, 0, 0.17), e(b, 0.12, 0, 0.17), e(b, r, 1, 0)); drei(e(a, 0.12, 0, 0.17), e(b, r, 1, 0), e(a, r, 1, 0)); drei([s * x, y, z + 0.06, 1.7], e(a, 0.3, 0.004, 0), e(b, 0.3, 0.004, 0));
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('hell', new THREE.Float32BufferAttribute(A, 1));
+  kegelMat ||= new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+    vertexShader: 'attribute float hell; varying float h; void main(){ h=hell; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+    fragmentShader: 'varying float h; void main(){ gl_FragColor=vec4(vec3(1.,.86,.62)*h*h,1.); }' });
+  return g;
+}
+
+let narbeMat = null; const narbeGeo = new THREE.PlaneGeometry(1, 1), VORN = new THREE.Vector3(0, 0, 1), _n = new THREE.Vector3(), _i = new THREE.Matrix4(), _farbe = new THREE.Color();
+function narben() {
+  narbeMat ||= new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6, map: malTextur(64, 64, (g) => {
+    const r = g.createRadialGradient(32, 32, 1, 32, 32, 31); r.addColorStop(0, 'rgba(6,5,4,1)'); r.addColorStop(0.24, 'rgba(12,9,8,1)'); r.addColorStop(0.32, 'rgba(150,132,112,.95)'); r.addColorStop(0.42, 'rgba(60,42,30,.8)'); r.addColorStop(1, 'rgba(30,24,20,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64);
+  }, { wiederholen: false }) });
+  const m = new THREE.InstancedMesh(narbeGeo, narbeMat, 10); m.count = 0; m.frustumCulled = false; m.renderOrder = 3; return m;
 }
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), X = new THREE.Vector3(1, 0, 0);
 
 export class PanzerModell {
-  constructor(typ, team) {
+  constructor(typ, team, tarn = null) {
     const T = (this.T = teile(typ)), M = materialien(); this.typ = typ; this.team = team;
     this.gruppe = new THREE.Group(); this.fahrwerk = new THREE.Group(); this.wanne = new THREE.Group(); this.turm = new THREE.Group(); this.rohr = new THREE.Group(); this.rohrNetz = new THREE.Group();
     const netz = (g, m, e) => { const n = new THREE.Mesh(g, m); n.castShadow = n.receiveShadow = true; e.add(n); return n; };
-    this.lack = [netz(T.wanne, M.team[team], this.wanne), netz(T.turm, M.team[team], this.turm), netz(T.rohr, M.team[team], this.rohrNetz)];
+    this.lack = [[T.wanne, this.wanne], [T.turm, this.turm], [T.rohr, this.rohrNetz]].map(([g, e]) => netz(g, lack(team, tarn), e));
     // Teamstreifen am Turm
-    const f = typ.turmForm, st = new Baukasten(); for (const s of [1, -1]) st.kasten(0.03, f.h * 0.2, Math.abs(f.hinten) * 0.55, s * (f.x - Math.tan(grad(f.neigSeite)) * f.h * 0.62 + (typ.id === 'schwer' ? 0.24 : 0.02)), f.h * 0.62, f.hinten * 0.42, WEISS, { rz: s * grad(f.neigSeite) });
+    const f = typ.turmForm, st = new Baukasten(); for (const s of [1, -1]) st.kasten(0.03, f.h * 0.2, Math.abs(f.hinten) * 0.55, s * (f.x - Math.tan(grad(f.neigSeite)) * f.h * 0.62 + ({ schwer: 0.24, jaeger: 0.1 }[typ.id] ?? 0.02)), f.h * 0.62, f.hinten * 0.42, WEISS, { rz: s * grad(f.neigSeite) });
     this.streifen = netz(st.bauen(), new THREE.MeshStandardMaterial({ color: TEAMS[team].streifen, roughness: 0.6, emissive: TEAMS[team].streifen, emissiveIntensity: 0.12 }), this.turm);
     this.turm.position.set(0, f.y, f.z); this.rohr.position.set(0, typ.rohr.y, typ.rohr.z); this.rohr.add(this.rohrNetz); this.turm.add(this.rohr); this.wanne.add(this.turm);
     this.ketten = [T.ketteL, T.ketteR].map((g) => { const t = M.kette.clone(); t.needsUpdate = true; return netz(g, new THREE.MeshStandardMaterial({ map: t, roughness: 0.75, metalness: 0.45 }), this.fahrwerk); });
     const L = typ.laufwerk; this.radPlan = [];
-    for (const s of [1, -1]) { for (let i = 0; i < L.n; i++) this.radPlan.push([s * L.x, L.r + 0.06, L.von + ((L.bis - L.von) * i) / (L.n - 1), L.r]); for (const e of [L.vorn, L.hinten]) this.radPlan.push([s * L.x, e[1], e[0], e[2]]); }
+    if (typ.raeder) { for (const k of this.ketten) k.visible = false; for (const s of [1, -1]) for (const z of L.achsen) this.radPlan.push([s * L.x, L.r + 0.02, z, L.r]); }
+    else for (const s of [1, -1]) { for (let i = 0; i < L.n; i++) this.radPlan.push([s * L.x, L.r + 0.06, L.von + ((L.bis - L.von) * i) / (L.n - 1), L.r]); for (const e of [L.vorn, L.hinten]) this.radPlan.push([s * L.x, e[1], e[0], e[2]]); }
     this.raeder = new THREE.InstancedMesh(T.rad, M.radTeam[team], this.radPlan.length); this.raeder.castShadow = true; this.raeder.frustumCulled = false; this.fahrwerk.add(this.raeder);
     this.gruppe.add(this.fahrwerk, this.wanne); this.radStellen(0, 0);
   }
@@ -164,11 +242,23 @@ export class PanzerModell {
   folgen(f, nah) {
     const a = f.antrieb;
     this.gruppe.position.copy(f.pos); this.fahrwerk.quaternion.copy(a.fahrgestell); this.wanne.quaternion.copy(f.quat); this.wanne.position.y = a.hub;
-    this.turm.rotation.y = f.turmWinkel; this.rohr.rotation.x = -f.rohrWinkel; const k = f.rohrRueck / 0.42; this.rohrNetz.position.z = -Math.sin(Math.min(1, k * 1.0) * Math.PI * 0.5) * 0.42 * k * Math.sqrt(f.typ.kaliber);
+    if (f.typ.kasematte) { this.rohr.rotation.order = 'YXZ'; this.rohr.rotation.y = f.turmWinkel; } else this.turm.rotation.y = f.turmWinkel;
+    this.rohr.rotation.x = -f.rohrWinkel; this.lampen(!!f.lampe && f.lebt); const k = f.rohrRueck / 0.42; this.rohrNetz.position.z = -Math.sin(Math.min(1, k * 1.0) * Math.PI * 0.5) * 0.42 * k * Math.sqrt(f.typ.kaliber);
     if (nah && (this._l !== a.wegL || this._r !== a.wegR)) { this.radStellen(a.wegL, a.wegR); this.ketten[0].material.map.offset.y = (a.wegL / 0.17) % 1; this.ketten[1].material.map.offset.y = (a.wegR / 0.17) % 1; this._l = a.wegL; this._r = a.wegR; }
-    const kaputt = f.lebt && f.defekt('kette'); this.ketten[0].visible = !(kaputt && f.ketteSeite === 'L'); this.ketten[1].visible = !(kaputt && f.ketteSeite === 'R');
+    if (this.typ.raeder) return; const kaputt = f.lebt && f.defekt('kette'); this.ketten[0].visible = !(kaputt && f.ketteSeite === 'L'); this.ketten[1].visible = !(kaputt && f.ketteSeite === 'R');
   }
-  ausbrennen() { const M = materialien(); this.lack.forEach((n) => (n.material = M.wrack)); this.raeder.material = M.wrack; this.streifen.visible = false; for (const k of this.ketten) k.material.color.set(0x4a4540); }
+  lampen(an) {
+    if (!!this.licht?.visible === an) return;
+    if (!this.licht) { this.licht = new THREE.Mesh((speicher[this.typ.id].lampen ||= lampenGeometrie(this.typ)), kegelMat); this.licht.renderOrder = 4; this.wanne.add(this.licht); }
+    this.licht.visible = an;
+  }
+  /** Bleibende Spur eines Treffers auf der Platte. */
+  einschuss(f, punkt, normale, amTurm, durch) {
+    const wo = amTurm ? 'turm' : 'wanne', N = (this.narben ||= {}); if (!N[wo]) { N[wo] = narben(); this[wo].add(N[wo]); N[wo].n = 0; }
+    _i.copy(amTurm ? f.mTurm : f.mWanne).invert(); _p.copy(punkt).applyMatrix4(_i); _n.copy(normale).transformDirection(_i); _q.setFromUnitVectors(VORN, _n); const g = (durch ? 0.62 : 0.4) * Math.sqrt(f.typ.masse / 34 + 0.4), m = N[wo], i = m.n++ % 10;
+    m.setMatrixAt(i, _m.compose(_p.addScaledVector(_n, 0.03), _q, _s.set(g, g, 1))); m.setColorAt(i, _farbe.setScalar(durch ? 1 : 1.7)); m.count = Math.min(10, m.n); m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = true;
+  }
+  ausbrennen() { const M = materialien(); this.lack.forEach((n) => (n.material = M.wrack)); this.raeder.material = M.wrack; this.streifen.visible = false; if (this.licht) this.licht.visible = false; for (const k of this.ketten) k.material.color.set(0x4a4540); }
   sichtbar(v) { this.gruppe.visible = v; }
-  entsorgen() { for (const k of this.ketten) { k.material.map.dispose(); k.material.dispose(); } this.streifen.geometry.dispose(); this.streifen.material.dispose(); this.raeder.dispose(); }
+  entsorgen() { for (const k of this.ketten) { k.material.map.dispose(); k.material.dispose(); } this.streifen.geometry.dispose(); this.streifen.material.dispose(); this.raeder.dispose(); for (const n of Object.values(this.narben || {})) n.dispose(); }
 }

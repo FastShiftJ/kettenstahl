@@ -1,11 +1,12 @@
 // Ein Gefecht: Teams, Tickets, Einnahmepunkt, Granaten, Wiedereinstieg. Kennt weder Tastatur noch HTML.
 import * as THREE from '../lib/three.module.min.js';
-import { PANZER, PANZER_LISTE, REGELN, KI_NAMEN, SCHWERKRAFT, LUFTWIDERSTAND } from './daten.js';
+import { PANZER_LISTE, REGELN, KONVOI, WETTER, KI_NAMEN, typVon, SCHWERKRAFT, LUFTWIDERSTAND } from './daten.js';
 import { Panzer } from './fahrzeuge/panzer.js';
 import { PanzerModell } from './fahrzeuge/modell.js';
 import { beruehrungen, trefferAuswerten } from './schaden.js';
 import { Navigation } from './navigation.js';
 import { KI } from './ki.js';
+import { Konvoi } from './konvoi.js';
 import { Fernlenkung } from './netz/fern.js';
 import { waehle, zufall, klemme } from './hilfen.js';
 
@@ -18,25 +19,33 @@ export class Gefecht {
    * Mehrspieler: netz bekommt alles gemeldet, was andere Rechner wissen müssen. Beim Gastgeber nennt gaeste die Plätze 1–3 mit
    * echten Spielern (Map Platz → Panzer). Beim Gast enthält welt den Snapshot des Gastgebers; gerechnet wird dort nur der eigene Panzer.
    */
-  constructor({ karte, szene, effekte, ton, stufe = 'mittel', panzer = 'mittel', melden = {}, modus = 'gefecht', netz = null, gaeste = null, welt = null, wartet = false }) {
-    Object.assign(this, { karte, szene, effekte, ton, stufe, modus, rueck: melden, netz, wartet }); this.gast = !!welt;
+  constructor({ karte, szene, effekte, ton, stufe = 'mittel', panzer = 'mittel', melden = {}, modus = 'gefecht', wetter = 'abend', tarn = 'werk', netz = null, gaeste = null, welt = null, wartet = false }) {
+    Object.assign(this, { karte, szene, effekte, ton, stufe, modus, rueck: melden, netz, wartet }); this.gast = !!welt; if (welt) { modus = welt.modus; wetter = welt.wetter; }
+    this.modus = modus; this.schlacht = modus !== 'platz'; this.wetter = WETTER[wetter] || WETTER.abend; this.tarn = tarn;
     this.zeit = 0; this.restzeit = REGELN.dauer; this.tickets = [REGELN.tickets, REGELN.tickets]; this.ticketRest = 0; this.vorbei = null;
     this.punkt = { wert: 0, besitzer: null, anzahl: [0, 0], umkaempft: false };
     this.fahrzeuge = []; this.granaten = []; this.teilnehmer = []; this.meldungen = [new Map(), new Map()]; this.probleme = []; this.wegBudget = 1; this.naviAlt = true; this.ohr = _p.clone();
+    if (modus === 'konvoi') { this.konvoi = new Konvoi(this, welt?.konvoi.weg); this.tickets = [KONVOI.laster, KONVOI.reserve]; }
     if (welt) this.#ausSnapshot(welt);
-    else if (modus === 'gefecht') {
+    else if (this.schlacht) {
       this.navi = karte.navi ||= new Navigation(karte); this.navi.dynamisch([]);
-      const auf = [['mittel', 'schwer', 'leicht', 'mittel', 'leicht'], ['mittel', 'schwer', 'leicht', 'mittel', 'schwer']]; auf[1][4] = waehle(['leicht', 'schwer', 'mittel']);
+      const auf = [['mittel', 'schwer', 'leicht', 'jaeger', 'mittel'], ['mittel', 'schwer', 'leicht', 'jaeger', 'schwer']]; auf[1][4] = waehle(['leicht', 'schwer', 'mittel']);
       for (const team of [0, 1]) for (let i = 0; i < REGELN.proTeam; i++) {
         const mensch = team === 0 && i === 0, t = { name: mensch ? 'Du' : KI_NAMEN[team][i], team, mensch, typ: mensch ? panzer : auf[team][i], fahrzeug: null, einstieg: 0, stat: leereStatistik() };
-        const g = team === 0 ? gaeste?.get(i) : null; if (g) { t.vonFern = true; t.name = `Spieler ${i + 1}`; t.typ = g; }
-        if (!mensch && !g) t.ki = new KI(t, this, team === 1 ? stufe : 'mittel', i); this.teilnehmer.push(t); this.einsteigen(t, t.typ, i);
+        const g = team === 0 ? gaeste?.get(i) : null; if (g) { t.vonFern = true; t.name = `Spieler ${i + 1}`; t.typ = g.typ; t.tarn = g.tarn; } if (mensch) t.tarn = tarn;
+        if (!mensch && !g) t.ki = new KI(t, this, team === 1 ? stufe : 'mittel', i); this.teilnehmer.push(t); if (!this.konvoi) this.einsteigen(t, t.typ, i);
       }
-    } else { const t = { name: 'Du', team: 0, mensch: true, typ: panzer, stat: leereStatistik(), einstieg: 0 }; this.teilnehmer.push(t); this.einsteigen(t, panzer, 2); }
+      if (this.konvoi) { // Erst die Lastwagen auf die Straße, dann alle anderen drumherum
+        const kaempfer = [...this.teilnehmer];
+        for (let i = 0; i < KONVOI.laster; i++) { const t = { name: `Laster ${i + 1}`, team: 0, laster: true, platz: i, typ: 'laster', strecke: 34 - i * 8, fahrzeug: null, einstieg: 0, stat: leereStatistik() }; t.ki = new KI(t, this, 'mittel', 10 + i); this.teilnehmer.push(t); this.einsteigen(t, 'laster', 0, { ...this.konvoi.ort(t.strecke), nr: 1 }); }
+        kaempfer.forEach((t, i) => this.einsteigen(t, t.typ, i));
+        for (const [i, wann] of [[8, 38], [9, 70]]) { const t = this.teilnehmer[i], f = t.fahrzeug; this.entfernen(f); f.lebt = false; f.versunken = true; t.einstieg = wann; } // die Angreifer kommen in Wellen
+      }
+    } else { const t = { name: 'Du', team: 0, mensch: true, typ: panzer, tarn, stat: leereStatistik(), einstieg: 0 }; this.teilnehmer.push(t); this.einsteigen(t, panzer, 2); }
   }
   get spieler() { return this.teilnehmer.find((t) => t.mensch); }
 
-  hinzufuegen(fz) { fz.modell = new PanzerModell(fz.typ, fz.team); this.szene.add(fz.modell.gruppe); this.fahrzeuge.push(fz); fz.schritt(1e-3); fz.modell.folgen(fz, true); return fz; }
+  hinzufuegen(fz) { fz.modell = new PanzerModell(fz.typ, fz.team, fz.fahrer?.tarn); this.szene.add(fz.modell.gruppe); this.fahrzeuge.push(fz); fz.schritt(1e-3); fz.modell.folgen(fz, true); return fz; }
   /** Fährt diesen Teilnehmer ein anderer Rechner? */
   #fremd(t) { return this.gast ? !t.mensch : !!t.vonFern; }
   entfernen(f) { this.szene.remove(f.modell.gruppe); f.modell.entsorgen(); const i = this.fahrzeuge.indexOf(f); if (i >= 0) this.fahrzeuge.splice(i, 1); this.meldungen[1 - f.team].delete(f); }
@@ -44,33 +53,35 @@ export class Gefecht {
     if (t.fahrzeug?.lebt) this.entfernen(t.fahrzeug);
     const b = this.karte.basen[t.team], plaetze = [0, -12, 12, -24, 24]; let best = plaetze[platz ?? 0];
     if (platz === null) { let bd = -1; for (const p of plaetze) { const d = Math.min(...this.fahrzeuge.filter((f) => !f.versunken).map((f) => Math.hypot(f.pos.x - b.x, f.pos.z - (b.z + p))), 60) + Math.random(); if (d > bd) { bd = d; best = p; } } }
-    const fz = new Panzer(this, PANZER[typ], t.team, t.name); fz.fahrer = t; t.fahrzeug = fz; t.typ = typ;
+    const fz = new Panzer(this, typVon(typ), t.team, t.name); fz.fahrer = t; t.fahrzeug = fz; t.typ = typ;
     fz.nr = t.nr = ort?.nr ?? (t.nr || 0) + 1; if (this.#fremd(t)) fz.fern = new Fernlenkung();
-    if (ort) fz.aufstellen(ort.x, ort.z, ort.kurs); else if (this.modus === 'gefecht') fz.aufstellen(b.x, b.z + best, b.blick); else fz.aufstellen(b.x, b.z, b.blick);
-    fz.turmWinkel = 0; fz.schutz = REGELN.schutzZeit; fz.eingabe.ziel.set(b.x + Math.sin(b.blick) * 300, fz.pos.y + 2, b.z + Math.cos(b.blick) * 300); this.hinzufuegen(fz); t.ki?.einsteigen(fz); if (!this.gast) this.netz?.eingestiegen(t); return fz;
+    if (!ort && this.konvoi && (t.team === 1 || platz === null)) { ort = this.konvoi.einstieg(t.team); }
+    if (ort) fz.aufstellen(ort.x, ort.z, ort.kurs); else if (this.schlacht) fz.aufstellen(b.x, b.z + best, b.blick); else fz.aufstellen(b.x, b.z, b.blick);
+    fz.turmWinkel = 0; fz.schutz = REGELN.schutzZeit; const blick = ort ? ort.kurs : b.blick; fz.eingabe.ziel.set(fz.pos.x + Math.sin(blick) * 300, fz.pos.y + 2, fz.pos.z + Math.cos(blick) * 300); fz.lampe = !!this.wetter.dunkel && !(this.konvoi && t.team === 1); this.hinzufuegen(fz); t.ki?.einsteigen(fz); if (!this.gast) this.netz?.eingestiegen(t); return fz;
   }
 
   // ------------------------------------------------------------ Mehrspieler
   /** Alles, was ein neuer Mitspieler braucht, um in dieselbe Welt einzusteigen. */
   snapshot(ich) {
     const r = (v) => Math.round(v * 1000) / 1000;
-    return { stufe: this.stufe, wartet: this.wartet, zeit: r(this.zeit), restzeit: r(this.restzeit), tickets: this.tickets, punkt: this.punkt, vorbei: this.vorbei, ich, baeume: this.karte.natur.liegende(),
-      tn: this.teilnehmer.map((t, i) => ({ name: i === 0 ? 'Spieler 1' : t.name, team: t.team, typ: t.typ, nr: t.nr, einstieg: r(t.einstieg), stat: t.stat })),
-      fz: this.fahrzeuge.filter((f) => !f.versunken).map((f) => ({ i: this.teilnehmer.indexOf(f.fahrer), nr: f.nr, typ: f.typ.id, x: r(f.pos.x), z: r(f.pos.z), kurs: r(f.kurs), turm: r(f.turmWinkel), rohr: r(f.rohrWinkel), leben: r(f.leben), module: f.module, lebt: f.lebt, alter: f.lebt ? 0 : r(this.zeit - f.todZeit), schutz: r(f.schutz) })) };
+    return { stufe: this.stufe, modus: this.modus, wetter: this.wetter.id, konvoi: this.konvoi?.stand(), wartet: this.wartet, zeit: r(this.zeit), restzeit: r(this.restzeit), tickets: this.tickets, punkt: this.punkt, vorbei: this.vorbei, ich, baeume: this.karte.natur.liegende(),
+      tn: this.teilnehmer.map((t, i) => ({ name: i === 0 ? 'Spieler 1' : t.name, team: t.team, typ: t.typ, tarn: t.tarn, laster: t.laster, platz: t.platz, nr: t.nr, einstieg: r(t.einstieg), stat: t.stat })),
+      fz: this.fahrzeuge.filter((f) => !f.versunken).map((f) => ({ i: this.teilnehmer.indexOf(f.fahrer), nr: f.nr, typ: f.typ.id, x: r(f.pos.x), z: r(f.pos.z), kurs: r(f.kurs), turm: r(f.turmWinkel), rohr: r(f.rohrWinkel), leben: r(f.leben), module: f.module, lebt: f.lebt, alter: f.lebt ? 0 : r(this.zeit - f.todZeit), schutz: r(Math.min(f.schutz, 1e6)), lampe: !!f.lampe })) };
   }
   #ausSnapshot(w) {
     this.zeit = w.zeit; this.restzeit = w.restzeit; this.tickets = w.tickets; this.punkt = w.punkt; this.vorbei = w.vorbei; this.wartet = w.wartet; this.karte.natur.herstellen(w.baeume);
     this.teilnehmer = w.tn.map((t, i) => ({ ...t, mensch: i === w.ich, name: i === w.ich ? 'Du' : t.name, fahrzeug: null }));
     for (const o of w.fz) {
-      const t = this.teilnehmer[o.i], f = new Panzer(this, PANZER[o.typ], t.team, t.name); f.fahrer = t; f.nr = o.nr; if (!t.fahrzeug || o.nr >= t.fahrzeug.nr) t.fahrzeug = f; if (!t.mensch) f.fern = new Fernlenkung();
-      f.aufstellen(o.x, o.z, o.kurs); f.turmWinkel = o.turm; f.rohrWinkel = o.rohr; f.leben = o.leben; Object.assign(f.module, o.module); f.schutz = o.schutz; f.eingabe.ziel.set(o.x + Math.sin(o.kurs + o.turm) * 300, f.pos.y + 2, o.z + Math.cos(o.kurs + o.turm) * 300);
+      const t = this.teilnehmer[o.i], f = new Panzer(this, typVon(o.typ), t.team, t.name); f.fahrer = t; f.nr = o.nr; if (!t.fahrzeug || o.nr >= t.fahrzeug.nr) t.fahrzeug = f; if (!t.mensch) f.fern = new Fernlenkung();
+      f.aufstellen(o.x, o.z, o.kurs); f.turmWinkel = o.turm; f.rohrWinkel = o.rohr; f.leben = o.leben; Object.assign(f.module, o.module); f.schutz = o.schutz; f.lampe = o.lampe; f.eingabe.ziel.set(o.x + Math.sin(o.kurs + o.turm) * 300, f.pos.y + 2, o.z + Math.cos(o.kurs + o.turm) * 300);
       if (!o.lebt) { f.lebt = false; f.todZeit = this.zeit - o.alter; } this.hinzufuegen(f); if (!o.lebt) f.modell.ausbrennen();
     }
+    this.konvoi?.setzen(w.konvoi);
   }
   /** Gastgeber: Ein Mitspieler übernimmt den Platz einer KI. */
-  uebernehmen(i, typ) { const t = this.teilnehmer[i]; t.ki = null; t.vonFern = true; t.name = `Spieler ${i + 1}`; t.stat = leereStatistik(); if (!this.vorbei) this.einsteigen(t, typ); return t; }
+  uebernehmen(i, typ, tarn) { const t = this.teilnehmer[i]; t.ki = null; t.vonFern = true; t.name = `Spieler ${i + 1}`; t.tarn = tarn; t.stat = leereStatistik(); if (!this.vorbei) this.einsteigen(t, typ); return t; }
   /** Gastgeber: Der Mitspieler ist weg, die KI fährt seinen Panzer weiter. */
-  freigeben(i) { const t = this.teilnehmer[i]; if (!t?.vonFern) return; t.vonFern = false; t.name = KI_NAMEN[t.team][i]; t.ki = new KI(t, this, 'mittel', i); const f = t.fahrzeug; f.fern = null; f.name = t.name; f.tempo = 0; f.eingabe.gas = f.eingabe.lenkung = 0; t.ki.einsteigen(f); }
+  freigeben(i) { const t = this.teilnehmer[i]; if (!t?.vonFern) return; t.vonFern = false; t.tarn = null; t.name = KI_NAMEN[t.team][i]; t.ki = new KI(t, this, 'mittel', i); const f = t.fahrzeug; f.fern = null; f.name = t.name; f.tempo = 0; f.eingabe.gas = f.eingabe.lenkung = 0; t.ki.einsteigen(f); }
   /** Schuss von einem anderen Rechner: hier nur zu sehen und zu hören. Über Treffer entscheidet der Schütze, über Schaden der Gastgeber. */
   fremderSchuss(f, lager, muendung, richtung) { f.rohrRueck = 0.42; f.schutz = 0; f.schuesse++; f.antrieb.rueckstoss(f, f.turmWinkel, f.typ.kaliber); this.schuss(f, lager, muendung, richtung, true); }
   /** Gastgeber: Ein Mitspieler meldet einen Treffer. Panzerung, Bauteile und Schaden werden hier ausgewertet. */
@@ -84,9 +95,11 @@ export class Gefecht {
     const f = e.ziel, n = e.normale || e.richtung.clone().negate(), eigen = !!f.fahrer?.mensch, wk = Math.atan2(e.richtung.x, e.richtung.z) - f.kurs, w = ((e.von?.typ.kaliber || 1) * 7) / f.typ.masse; f.antrieb.stoss(-Math.cos(wk) * w, -Math.sin(wk) * w, 0);
     if (e.art === 'abprall') { this.effekte.abpraller(e.punkt, e.richtung.clone().reflect(n).normalize()); this.ton.querschlaeger(e.punkt); } else { this.effekte.einschlagPanzer(e.punkt, n, e.art === 'durchschlag'); if (!eigenerSchuss) this.ton.metall(e.punkt, e.art === 'durchschlag', eigen); }
     if (eigen) { this.#wackeln(e.punkt, 0.8, 60); f.letzterTreffer = this.zeit; if (e.teile.some((t) => t.neu)) f.reparatur = null; }
-    if (e.zerstoert && f.lebt) { f.leben = 0; f.zerstoeren(e); }
+    this.#narbe(e); if (e.zerstoert && f.lebt) { f.leben = 0; f.zerstoeren(e); }
     if (eigen) this.rueck.eigenerTreffer?.(e); if (eigenerSchuss) this.rueck.treffer?.(e);
   }
+  /** Einschussloch oder Schramme auf der getroffenen Platte. */
+  #narbe(e) { if (e.normale && ['durchschlag', 'abprall', 'gestoppt'].includes(e.art) && e.platte !== 'Blende') e.ziel.modell.einschuss(e.ziel, e.punkt, e.normale, e.platte.startsWith('Turm'), e.art === 'durchschlag'); }
   beenden(v) { if (this.vorbei) return; this.vorbei = v; this.rueck.ende?.(v); }
   /** Gastgeber: Auch echte Spieler klären Gegner auf, sonst sähe ein Team aus vier Menschen fast nichts auf der Karte. */
   #aufklaeren(dt) {
@@ -98,17 +111,22 @@ export class Gefecht {
   schritt(dt) {
     this.zeit += dt; this.wegBudget = 1;
     if (this.wartet) for (const f of this.fahrzeuge) f.schutz = REGELN.schutzZeit; // vor dem Start kann niemand Schaden nehmen
-    for (const t of this.teilnehmer) { if (this.gast && !t.mensch) continue; if (t.ki) { if (this.wartet) continue; if (t.fahrzeug.lebt) { if (!this.vorbei) t.ki.schritt(dt); } else if (!this.vorbei && (t.einstieg -= dt) <= 0) this.einsteigen(t, waehle(PANZER_LISTE.filter((p) => p.id !== t.typ)).id); } else if (!t.fahrzeug.lebt) t.einstieg = Math.max(0, t.einstieg - dt); }
+    for (const t of this.teilnehmer) { if (this.gast && !t.mensch) continue; if (t.ki) { if (this.wartet) continue; if (t.fahrzeug.lebt) { if (!this.vorbei) t.ki.schritt(dt); } else if (!this.vorbei && !t.laster && !(this.konvoi && t.team === 1 && this.tickets[1] <= 0) && (t.einstieg -= dt) <= 0) this.einsteigen(t, waehle(PANZER_LISTE.filter((p) => p.id !== t.typ)).id); } else if (!t.fahrzeug.lebt) t.einstieg = Math.max(0, t.einstieg - dt); }
     for (const f of this.fahrzeuge) if (!f.versunken) f.schritt(dt);
     this.#granaten(dt); this.karte.schritt(dt);
     // Wracks brennen aus und versinken
     for (let i = this.fahrzeuge.length - 1; i >= 0; i--) { const f = this.fahrzeuge[i]; if (f.lebt) continue; const alt = this.zeit - f.todZeit; if (alt > 32 && !f.versunken) { f.versunken = true; this.naviAlt = true; } if (alt > 36) { this.szene.remove(f.modell.gruppe); f.modell.entsorgen(); this.fahrzeuge.splice(i, 1); } }
-    if (this.modus !== 'gefecht' || this.gast) return; if (this.netz) this.#aufklaeren(dt);
+    if (!this.schlacht || this.gast) return; if (this.netz) this.#aufklaeren(dt);
     for (let i = this.probleme.length - 1; i >= 0; i--) if (this.zeit > this.probleme[i].bis) { this.probleme.splice(i, 1); this.naviAlt = true; }
     if (this.naviAlt) { this.naviAlt = false; this.navi.dynamisch([...this.fahrzeuge.filter((f) => !f.lebt && !f.versunken).map((f) => f.pos), ...this.probleme]); }
-    if (!this.vorbei && !this.wartet) this.#punktUndTickets(dt);
+    if (!this.vorbei && !this.wartet) { if (this.konvoi) this.#konvoi(dt); else this.#punktUndTickets(dt); }
   }
-  imPunkt(f) { return Math.hypot(f.pos.x, f.pos.z) < REGELN.punktRadius; }
+  #konvoi(dt) {
+    const K = this.konvoi, sieger = K.schritt(dt); this.tickets[0] = KONVOI.laster - K.verloren; this.restzeit = Math.max(0, this.restzeit - dt);
+    if (sieger !== null) this.#beenden('konvoi', sieger); else if (this.restzeit <= 0) this.#beenden('zeit', 1);
+    else if (this.tickets[1] <= 0 && !this.fahrzeuge.some((f) => f.team === 1 && f.lebt)) { K.angekommen += K.unterwegs.length; this.#beenden('abgewehrt', 0); }
+  }
+  imPunkt(f) { if (this.konvoi) return false; return Math.hypot(f.pos.x, f.pos.z) < REGELN.punktRadius; }
   #punktUndTickets(dt) {
     const P = this.punkt; P.anzahl = [0, 0]; for (const f of this.fahrzeuge) if (f.lebt && this.imPunkt(f)) P.anzahl[f.team]++;
     const diff = P.anzahl[0] - P.anzahl[1]; P.umkaempft = P.anzahl[0] > 0 && P.anzahl[1] > 0;
@@ -122,7 +140,7 @@ export class Gefecht {
     this.restzeit = Math.max(0, this.restzeit - dt); if (this.restzeit <= 0) this.#beenden('zeit');
   }
   #ticket(team, n) { this.tickets[team] = Math.max(0, this.tickets[team] - n); if (this.tickets[team] <= 0) this.#beenden('tickets'); }
-  #beenden(grund) { if (this.vorbei) return; const [a, b] = this.tickets; this.vorbei = { sieger: a === b ? null : a > b ? 0 : 1, grund, zeit: this.zeit }; this.netz?.ende(this); this.rueck.ende?.(this.vorbei); }
+  #beenden(grund, sieger) { if (this.vorbei) return; const [a, b] = this.tickets; this.vorbei = { sieger: sieger !== undefined ? sieger : a === b ? null : a > b ? 0 : 1, grund, an: this.konvoi?.angekommen, zeit: this.zeit }; this.netz?.ende(this); this.rueck.ende?.(this.vorbei); }
 
   melden(team, o) { this.meldungen[team].set(o, { pos: o.pos.clone(), zeit: this.zeit }); }
   meldung(team) { let best = null, z = this.zeit - 6; for (const [o, m] of this.meldungen[team]) if (o.lebt && m.zeit > z) { z = m.zeit; best = m.pos; } return best; }
@@ -159,7 +177,7 @@ export class Gefecht {
     if (!f.lebt || freund) { // Wracks und Verbündete halten die Granate nur auf
       const b = beruehrungen(f, g.p, d, l)[0]; _p.copy(g.p).addScaledVector(d, b.t); _v.copy(d).negate(); this.effekte.einschlagPanzer(_p, _v, false); this.ton.metall(_p, false); if (freund && f.lebt && S?.mensch) this.rueck.freund?.(f); return true;
     }
-    const e = trefferAuswerten(f, g, g.p, d, l); if (!e) return false; this.netz?.treffer(e);
+    const e = trefferAuswerten(f, g, g.p, d, l); if (!e) return false; this.netz?.treffer(e); this.#narbe(e);
     const n = e.normale || d.clone().negate(), eigen = !!f.fahrer?.mensch, st = S?.stat;
     if (st) { st.treffer++; if (e.art === 'durchschlag') st.durchschlaege++; if (e.art === 'abprall') st.abpraller++; st.schaden += Math.min(e.schaden, 400); }
     // Wanne schüttelt sich beim Treffer
@@ -174,8 +192,8 @@ export class Gefecht {
   fahrzeugZerstoert(f, erg) {
     _p.copy(f.pos).y += 1; const gross = !!erg?.explosion; this.effekte.explosion(_p, gross); this.ton.explosion(_p, gross); this.#wackeln(_p, gross ? 1.3 : 0.9, 90); f.modell.ausbrennen(); f.eingabe.gas = 0; f.eingabe.lenkung = 0;
     if (gross) f.turmFlug = { y: 0, vy: zufall(8, 12), x: 0, z: 0, vx: zufall(-2, 2), vz: zufall(-2, 2), a: 0, w: zufall(-2.6, 2.6) };
-    const t = f.fahrer, s = erg?.von?.fahrer; if (t) { if (!this.gast) t.stat.verluste++; t.einstieg = t.mensch || t.vonFern ? REGELN.wiedereinstieg : REGELN.kiWiedereinstieg + zufall(0, 3); } if (s && !this.gast) s.stat.abschuesse++;
-    this.naviAlt = true; if (this.modus === 'gefecht' && !this.gast) this.#ticket(f.team, REGELN.ticketProPanzer);
+    const t = f.fahrer, s = erg?.von?.fahrer; if (t) { if (!this.gast) t.stat.verluste++; t.einstieg = t.mensch || t.vonFern ? REGELN.wiedereinstieg : REGELN.kiWiedereinstieg + zufall(0, 3) + (this.konvoi && f.team === 1 ? 5 : 0); } if (s && !this.gast && f.team !== s.team) s.stat.abschuesse++;
+    this.naviAlt = true; if (this.schlacht && !this.gast) { if (!this.konvoi) this.#ticket(f.team, REGELN.ticketProPanzer); else if (t?.laster) { this.konvoi.verloren++; this.rueck.konvoi?.('verloren', f); } else if (f.team === 1) this.tickets[1] = Math.max(0, this.tickets[1] - 1); }
     this.rueck.abschuss?.(f, erg); if (t?.mensch) this.rueck.zerstoert?.(f, erg);
   }
   /** Flugbahn vorausrechnen: was würde ein Schuss jetzt als Erstes treffen? */
